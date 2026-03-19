@@ -1,7 +1,8 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, Bird, Package, ShoppingCart, Receipt,
-    DollarSign, BarChart3, Settings, Store, ClipboardList, Egg
+    DollarSign, BarChart3, Settings, Store, ClipboardList, Egg, LogOut,
+    Factory, Grid3X3, Wallet
 } from 'lucide-react';
 
 const navSections = [
@@ -11,6 +12,14 @@ const navSections = [
             { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
             { to: '/ternak', icon: Bird, label: 'Manajemen Ternak' },
             { to: '/inventori', icon: Package, label: 'Inventori', badge: 3 },
+        ]
+    },
+    {
+        title: 'Produksi Telur',
+        links: [
+            { to: '/produksi', icon: Factory, label: 'Produksi Kandang' },
+            { to: '/per-telur', icon: Egg, label: 'Kategori Telur' },
+            { to: '/keuangan-telur', icon: Wallet, label: 'Keuangan Telur' },
         ]
     },
     {
@@ -37,7 +46,18 @@ const navSections = [
     }
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ user, onLogout }) {
+    const navigate = useNavigate();
+
+    const handleLogout = () => {
+        onLogout();
+        navigate('/login');
+    };
+
+    const initials = user?.name
+        ? user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+        : 'AP';
+
     return (
         <aside className="sidebar">
             <div className="sidebar-logo">
@@ -72,12 +92,16 @@ export default function Sidebar() {
 
             <div className="sidebar-footer">
                 <div className="sidebar-user">
-                    <div className="user-avatar">AP</div>
+                    <div className="user-avatar">{initials}</div>
                     <div className="user-info">
-                        <div className="user-name">Ahmad Peternak</div>
-                        <div className="user-role">Administrator</div>
+                        <div className="user-name">{user?.name || 'Ahmad Peternak'}</div>
+                        <div className="user-role">{user?.role || 'Administrator'}</div>
                     </div>
                 </div>
+                <button className="sidebar-logout-btn" onClick={handleLogout}>
+                    <LogOut size={16} />
+                    <span>Keluar</span>
+                </button>
             </div>
         </aside>
     );
