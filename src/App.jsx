@@ -61,9 +61,9 @@ function App() {
                     <Route path="keuangan" element={<Finance />} />
                     <Route path="laporan" element={<Reports />} />
                     <Route path="pengaturan" element={<Settings />} />
-                    <Route path="toko" element={<StoreFront cart={cart} setCart={setCart} />} />
+                    {/* <Route path="toko" element={<StoreFront cart={cart} setCart={setCart} />} />
                     <Route path="keranjang" element={<Cart cart={cart} setCart={setCart} />} />
-                    <Route path="pesanan-online" element={<OnlineOrders />} />
+                    <Route path="pesanan-online" element={<OnlineOrders />} /> */}
                 </Route>
             </Routes>
         </BrowserRouter>

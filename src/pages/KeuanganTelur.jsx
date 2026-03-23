@@ -1,183 +1,196 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
     DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
-    ChevronLeft, ChevronRight, Calendar, Download, Egg
+    ChevronLeft, ChevronRight, Calendar, Egg
 } from 'lucide-react';
 import {
     AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
     XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
 import { formatCurrency, formatNumber } from '../data/mockData';
-
-const BULAN_LIST = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-];
-const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-const TAHUN_DEFAULT = 2026;
-
-const TELUR_TYPES = [
-    { key: 'putih', label: 'Telur Putih', emoji: '⚪', color: '#6b7280' },
-    { key: 'krem', label: 'Telur Krem', emoji: '🥚', color: '#d97706' },
-    { key: 'bs', label: 'Telur BS', emoji: '🔴', color: '#ef4444' },
-    { key: 'fresh', label: 'Telur Fresh', emoji: '🟢', color: '#16a34a' },
-];
+import {
+    TELUR_TYPES, BULAN_LIST, BULAN_SHORT, TAHUN_DEFAULT,
+    loadDailyPrices, getPriceForDate, loadKandangList, loadEggEntries,
+    loadProduksiData, calculateEntryRevenue, formatDateDisplay
+} from '../lib/priceHelper';
+import FlowBar from '../components/FlowBar';
 
 const PIE_COLORS = ['#6b7280', '#d97706', '#ef4444', '#16a34a'];
-
-function getDefaultKandang() {
-    const saved = localStorage.getItem('kandangList');
-    if (saved) return JSON.parse(saved);
-    const names = ['BAPAK 1', 'BAPAK 2', 'BAPAK 3', 'ZYDAN 1', 'ZYDAN 2', 'ADIBA', 'AQILLA', 'KANDANG 8', 'KANDANG 9', 'KANDANG 10', 'KANDANG 11', 'KANDANG 12'];
-    return names.map((n, i) => ({ id: i + 1, nama: n }));
-}
-
-function getEggData() {
-    const saved = localStorage.getItem('eggData');
-    if (saved) return JSON.parse(saved);
-    return {};
-}
-
-function getPrices() {
-    const saved = localStorage.getItem('eggPrices');
-    if (saved) return JSON.parse(saved);
-    return { putih: 2200, krem: 2000, bs: 1200, fresh: 2500 };
-}
 
 export default function KeuanganTelur() {
     const [bulan, setBulan] = useState(new Date().getMonth());
     const [viewMode, setViewMode] = useState('bulanan');
 
-    const [kandangList, setKandangList] = useState(() => getDefaultKandang());
-    const [eggData, setEggData] = useState(() => getEggData());
-    const [prices, setPrices] = useState(() => getPrices());
+    const [kandangList, setKandangList] = useState(() => loadKandangList());
+    const [eggEntries, setEggEntries] = useState(() => loadEggEntries());
+    const [dailyPrices, setDailyPrices] = useState(() => loadDailyPrices());
+    const [produksiData, setProduksiData] = useState(() => loadProduksiData());
 
-    // Re-read data from localStorage when page gains focus (after editing in other pages)
+    // Refresh data when page gains focus
     const refreshData = useCallback(() => {
-        setKandangList(getDefaultKandang());
-        setEggData(getEggData());
-        setPrices(getPrices());
+        setKandangList(loadKandangList());
+        setEggEntries(loadEggEntries());
+        setDailyPrices(loadDailyPrices());
+        setProduksiData(loadProduksiData());
     }, []);
 
     useEffect(() => {
-        // Refresh on mount and on window focus
         refreshData();
         window.addEventListener('focus', refreshData);
         return () => window.removeEventListener('focus', refreshData);
     }, [refreshData]);
 
-    // Calculate current month data
+    // ===== MONTHLY DATA (with daily prices) =====
     const monthData = useMemo(() => {
-        const result = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+        const result = { putih: 0, krem: 0, bs: 0, fresh: 0, revenue: 0 };
+        const revenueByType = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+
         kandangList.forEach(k => {
-            const d = (eggData[k.id] && eggData[k.id][bulan]) || { putih: 0, krem: 0, bs: 0, fresh: 0 };
-            result.putih += d.putih || 0;
-            result.krem += d.krem || 0;
-            result.bs += d.bs || 0;
-            result.fresh += d.fresh || 0;
+            const entries = (eggEntries[k.id] && eggEntries[k.id][bulan]) || [];
+            entries.forEach(e => {
+                const p = getPriceForDate(dailyPrices, e.tanggal);
+                const putih = parseInt(e.putih) || 0;
+                const krem = parseInt(e.krem) || 0;
+                const bs = parseInt(e.bs) || 0;
+                const fresh = parseInt(e.fresh) || 0;
+
+                result.putih += putih;
+                result.krem += krem;
+                result.bs += bs;
+                result.fresh += fresh;
+
+                revenueByType.putih += putih * p.putih;
+                revenueByType.krem += krem * p.krem;
+                revenueByType.bs += bs * p.bs;
+                revenueByType.fresh += fresh * p.fresh;
+            });
         });
+
+        result.revenue = revenueByType.putih + revenueByType.krem + revenueByType.bs + revenueByType.fresh;
+        result.revenueByType = revenueByType;
         return result;
-    }, [eggData, bulan, kandangList]);
+    }, [eggEntries, bulan, kandangList, dailyPrices]);
 
-    const monthRevenue = useMemo(() => ({
-        putih: monthData.putih * prices.putih,
-        krem: monthData.krem * prices.krem,
-        bs: monthData.bs * prices.bs,
-        fresh: monthData.fresh * prices.fresh,
-        total: (monthData.putih * prices.putih) + (monthData.krem * prices.krem) +
-            (monthData.bs * prices.bs) + (monthData.fresh * prices.fresh),
-    }), [monthData, prices]);
-
-    // Previous month comparison
-    const prevMonthData = useMemo(() => {
-        const prevM = bulan > 0 ? bulan - 1 : 11;
-        const result = { putih: 0, krem: 0, bs: 0, fresh: 0 };
-        kandangList.forEach(k => {
-            const d = (eggData[k.id] && eggData[k.id][prevM]) || { putih: 0, krem: 0, bs: 0, fresh: 0 };
-            result.putih += d.putih || 0;
-            result.krem += d.krem || 0;
-            result.bs += d.bs || 0;
-            result.fresh += d.fresh || 0;
-        });
-        return result;
-    }, [eggData, bulan, kandangList]);
-
+    // Previous month
     const prevMonthRevenue = useMemo(() => {
-        return (prevMonthData.putih * prices.putih) + (prevMonthData.krem * prices.krem) +
-            (prevMonthData.bs * prices.bs) + (prevMonthData.fresh * prices.fresh);
-    }, [prevMonthData, prices]);
+        const prevM = bulan > 0 ? bulan - 1 : 11;
+        let revenue = 0;
+        kandangList.forEach(k => {
+            const entries = (eggEntries[k.id] && eggEntries[k.id][prevM]) || [];
+            entries.forEach(e => { revenue += calculateEntryRevenue(e, dailyPrices); });
+        });
+        return revenue;
+    }, [eggEntries, bulan, kandangList, dailyPrices]);
 
     const revenueChange = prevMonthRevenue > 0
-        ? (((monthRevenue.total - prevMonthRevenue) / prevMonthRevenue) * 100).toFixed(1)
+        ? (((monthData.revenue - prevMonthRevenue) / prevMonthRevenue) * 100).toFixed(1)
         : 0;
 
-    // Yearly trend data
+    // ===== YEARLY DATA =====
     const yearlyData = useMemo(() => {
         return Array.from({ length: 12 }, (_, m) => {
             const mData = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+            const revByType = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+
             kandangList.forEach(k => {
-                const d = (eggData[k.id] && eggData[k.id][m]) || { putih: 0, krem: 0, bs: 0, fresh: 0 };
-                mData.putih += d.putih || 0;
-                mData.krem += d.krem || 0;
-                mData.bs += d.bs || 0;
-                mData.fresh += d.fresh || 0;
+                const entries = (eggEntries[k.id] && eggEntries[k.id][m]) || [];
+                entries.forEach(e => {
+                    const p = getPriceForDate(dailyPrices, e.tanggal);
+                    const putih = parseInt(e.putih) || 0;
+                    const krem = parseInt(e.krem) || 0;
+                    const bs = parseInt(e.bs) || 0;
+                    const fresh = parseInt(e.fresh) || 0;
+
+                    mData.putih += putih;
+                    mData.krem += krem;
+                    mData.bs += bs;
+                    mData.fresh += fresh;
+
+                    revByType.putih += putih * p.putih;
+                    revByType.krem += krem * p.krem;
+                    revByType.bs += bs * p.bs;
+                    revByType.fresh += fresh * p.fresh;
+                });
             });
+
             const total = mData.putih + mData.krem + mData.bs + mData.fresh;
-            const pendapatan = (mData.putih * prices.putih) + (mData.krem * prices.krem) +
-                (mData.bs * prices.bs) + (mData.fresh * prices.fresh);
+            const pendapatan = revByType.putih + revByType.krem + revByType.bs + revByType.fresh;
+
             return {
                 bulan: BULAN_SHORT[m],
                 total,
                 pendapatan,
-                putih: mData.putih * prices.putih,
-                krem: mData.krem * prices.krem,
-                bs: mData.bs * prices.bs,
-                fresh: mData.fresh * prices.fresh,
+                putih: revByType.putih,
+                krem: revByType.krem,
+                bs: revByType.bs,
+                fresh: revByType.fresh,
             };
         });
-    }, [eggData, kandangList, prices]);
+    }, [eggEntries, kandangList, dailyPrices]);
 
     const totalYearRevenue = yearlyData.reduce((s, d) => s + d.pendapatan, 0);
 
-    // Per candang revenue
+    // ===== PER KANDANG REVENUE =====
     const perKandangRevenue = useMemo(() => {
         return kandangList.map(k => {
-            const d = (eggData[k.id] && eggData[k.id][bulan]) || { putih: 0, krem: 0, bs: 0, fresh: 0 };
-            const rev = (d.putih * prices.putih) + (d.krem * prices.krem) +
-                (d.bs * prices.bs) + (d.fresh * prices.fresh);
-            return { ...k, ...d, revenue: rev, total: d.putih + d.krem + d.bs + d.fresh };
-        }).sort((a, b) => b.revenue - a.revenue);
-    }, [eggData, bulan, kandangList, prices]);
+            const entries = (eggEntries[k.id] && eggEntries[k.id][bulan]) || [];
+            const d = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+            let revenue = 0;
 
-    // Pie data
-    const pieData = [
-        { name: 'Putih', value: monthRevenue.putih },
-        { name: 'Krem', value: monthRevenue.krem },
-        { name: 'BS', value: monthRevenue.bs },
-        { name: 'Fresh', value: monthRevenue.fresh },
-    ];
+            entries.forEach(e => {
+                d.putih += parseInt(e.putih) || 0;
+                d.krem += parseInt(e.krem) || 0;
+                d.bs += parseInt(e.bs) || 0;
+                d.fresh += parseInt(e.fresh) || 0;
+                revenue += calculateEntryRevenue(e, dailyPrices);
+            });
+
+            return { ...k, ...d, revenue, total: d.putih + d.krem + d.bs + d.fresh };
+        }).sort((a, b) => b.revenue - a.revenue);
+    }, [eggEntries, bulan, kandangList, dailyPrices]);
+
+    // ===== PRODUKSI CORRELATION =====
+    const produksiTotals = useMemo(() => {
+        let totalButir = 0;
+        let totalKg = 0;
+        let totalMati = 0;
+        kandangList.forEach(k => {
+            if (produksiData[k.id] && produksiData[k.id][bulan]) {
+                produksiData[k.id][bulan].forEach(row => {
+                    totalButir += parseInt(row.butir) || 0;
+                    totalKg += parseFloat(row.kg) || 0;
+                    totalMati += (row.mati !== '-' ? parseInt(row.mati) || 0 : 0);
+                });
+            }
+        });
+        return { totalButir, totalKg, totalMati };
+    }, [produksiData, bulan, kandangList]);
 
     const totalEggs = monthData.putih + monthData.krem + monthData.bs + monthData.fresh;
 
+    // Pie data
+    const pieData = [
+        { name: 'Putih', value: monthData.revenueByType?.putih || 0 },
+        { name: 'Krem', value: monthData.revenueByType?.krem || 0 },
+        { name: 'BS', value: monthData.revenueByType?.bs || 0 },
+        { name: 'Fresh', value: monthData.revenueByType?.fresh || 0 },
+    ];
+
     return (
         <div>
+            {/* Flow Bar */}
+            <FlowBar activeStep={3} />
+
             <div className="page-header">
                 <div className="page-header-row">
                     <div>
                         <h2>💰 Keuangan Telur</h2>
-                        <p>Ringkasan keuangan berdasarkan produksi dan kategori telur</p>
+                        <p>Ringkasan keuangan berdasarkan produksi, kategori telur, dan harga harian</p>
                     </div>
                     <div style={{ display: 'flex', gap: 10 }}>
                         <div className="keuangan-view-toggle">
-                            <button
-                                className={`keuangan-view-btn ${viewMode === 'bulanan' ? 'active' : ''}`}
-                                onClick={() => setViewMode('bulanan')}
-                            >Bulanan</button>
-                            <button
-                                className={`keuangan-view-btn ${viewMode === 'tahunan' ? 'active' : ''}`}
-                                onClick={() => setViewMode('tahunan')}
-                            >Tahunan</button>
+                            <button className={`keuangan-view-btn ${viewMode === 'bulanan' ? 'active' : ''}`} onClick={() => setViewMode('bulanan')}>Bulanan</button>
+                            <button className={`keuangan-view-btn ${viewMode === 'tahunan' ? 'active' : ''}`} onClick={() => setViewMode('tahunan')}>Tahunan</button>
                         </div>
                     </div>
                 </div>
@@ -197,13 +210,85 @@ export default function KeuanganTelur() {
                 </button>
             </div>
 
+            {/* Correlation Summary Cards */}
+            <div className="correlation-cards">
+                <div className="correlation-card" style={{ borderLeftColor: '#10b981' }}>
+                    <div className="correlation-card-header">
+                        <span className="correlation-icon">🏭</span>
+                        <span className="correlation-title">Data Produksi</span>
+                    </div>
+                    <div className="correlation-card-body">
+                        <div className="correlation-stat">
+                            <span>Total Butir</span>
+                            <strong>{formatNumber(produksiTotals.totalButir)}</strong>
+                        </div>
+                        <div className="correlation-stat">
+                            <span>Total KG</span>
+                            <strong>{produksiTotals.totalKg.toFixed(1)}</strong>
+                        </div>
+                        <div className="correlation-stat">
+                            <span>Ayam Mati</span>
+                            <strong style={{ color: 'var(--red-500)' }}>{produksiTotals.totalMati}</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="correlation-arrow">→</div>
+
+                <div className="correlation-card" style={{ borderLeftColor: '#d97706' }}>
+                    <div className="correlation-card-header">
+                        <span className="correlation-icon">🥚</span>
+                        <span className="correlation-title">Kategori Telur</span>
+                    </div>
+                    <div className="correlation-card-body">
+                        <div className="correlation-stat">
+                            <span>Dikategorikan</span>
+                            <strong>{formatNumber(totalEggs)}</strong>
+                        </div>
+                        <div className="correlation-stat">
+                            <span>Kategori</span>
+                            <strong>4 Jenis</strong>
+                        </div>
+                        <div className="correlation-stat">
+                            <span>Per Kandang</span>
+                            <strong>{kandangList.length}</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="correlation-arrow">→</div>
+
+                <div className="correlation-card active" style={{ borderLeftColor: '#6366f1' }}>
+                    <div className="correlation-card-header">
+                        <span className="correlation-icon">💰</span>
+                        <span className="correlation-title">Keuangan</span>
+                    </div>
+                    <div className="correlation-card-body">
+                        <div className="correlation-stat">
+                            <span>Pendapatan</span>
+                            <strong style={{ color: 'var(--primary-600)' }}>{formatCurrency(monthData.revenue)}</strong>
+                        </div>
+                        <div className="correlation-stat">
+                            <span>Harga Dinamis</span>
+                            <strong>Per Hari</strong>
+                        </div>
+                        <div className="correlation-stat">
+                            <span>Perubahan</span>
+                            <strong style={{ color: revenueChange >= 0 ? 'var(--green-500, #22c55e)' : 'var(--red-500)' }}>
+                                {revenueChange >= 0 ? '+' : ''}{revenueChange}%
+                            </strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             {/* Stats Cards */}
             <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
                 <div className="stat-card green">
                     <div className="stat-icon green"><DollarSign size={22} /></div>
                     <div className="stat-content">
                         <div className="stat-label">Total Pendapatan</div>
-                        <div className="stat-value" style={{ fontSize: '1.3rem' }}>{formatCurrency(monthRevenue.total)}</div>
+                        <div className="stat-value" style={{ fontSize: '1.3rem' }}>{formatCurrency(monthData.revenue)}</div>
                         <span className={`stat-change ${revenueChange >= 0 ? 'up' : 'down'}`}>
                             {revenueChange >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
                             {revenueChange}% vs bulan lalu
@@ -215,15 +300,15 @@ export default function KeuanganTelur() {
                     <div className="stat-content">
                         <div className="stat-label">Total Produksi</div>
                         <div className="stat-value">{formatNumber(totalEggs)}</div>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>butir</span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>butir (4 kategori)</span>
                     </div>
                 </div>
                 <div className="stat-card amber">
                     <div className="stat-icon amber"><TrendingUp size={22} /></div>
                     <div className="stat-content">
                         <div className="stat-label">Harga Rata-rata</div>
-                        <div className="stat-value">{formatCurrency(totalEggs > 0 ? Math.round(monthRevenue.total / totalEggs) : 0)}</div>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>per butir</span>
+                        <div className="stat-value">{formatCurrency(totalEggs > 0 ? Math.round(monthData.revenue / totalEggs) : 0)}</div>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>per butir (dinamis)</span>
                     </div>
                 </div>
                 <div className="stat-card purple">
@@ -237,24 +322,24 @@ export default function KeuanganTelur() {
 
             {/* Revenue by Egg Type Cards */}
             <div className="keuangan-egg-revenue-grid">
-                {TELUR_TYPES.map((type, idx) => (
+                {TELUR_TYPES.map(type => (
                     <div className="keuangan-egg-revenue-card" key={type.key}>
                         <div className="keuangan-egg-header">
                             <span className="keuangan-egg-emoji">{type.emoji}</span>
                             <span className="keuangan-egg-name">{type.label}</span>
                         </div>
-                        <div className="keuangan-egg-amount">{formatCurrency(monthRevenue[type.key])}</div>
+                        <div className="keuangan-egg-amount">{formatCurrency(monthData.revenueByType?.[type.key] || 0)}</div>
                         <div className="keuangan-egg-detail">
-                            <span>{formatNumber(monthData[type.key])} butir × {formatCurrency(prices[type.key])}</span>
+                            <span>{formatNumber(monthData[type.key])} butir × harga harian</span>
                         </div>
                         <div className="keuangan-egg-bar">
                             <div className="keuangan-egg-bar-fill" style={{
-                                width: monthRevenue.total > 0 ? `${(monthRevenue[type.key] / monthRevenue.total * 100)}%` : '0%',
-                                background: type.color,
+                                width: monthData.revenue > 0 ? `${((monthData.revenueByType?.[type.key] || 0) / monthData.revenue * 100)}%` : '0%',
+                                background: type.colorDark || type.color,
                             }} />
                         </div>
                         <div className="keuangan-egg-pct">
-                            {monthRevenue.total > 0 ? ((monthRevenue[type.key] / monthRevenue.total) * 100).toFixed(1) : 0}% dari total
+                            {monthData.revenue > 0 ? (((monthData.revenueByType?.[type.key] || 0) / monthData.revenue) * 100).toFixed(1) : 0}% dari total
                         </div>
                     </div>
                 ))}
@@ -359,9 +444,7 @@ export default function KeuanganTelur() {
                         {perKandangRevenue.map((k, idx) => (
                             <tr key={k.id}>
                                 <td>
-                                    <span className={`keuangan-rank ${idx < 3 ? 'top' : ''}`}>
-                                        {idx + 1}
-                                    </span>
+                                    <span className={`keuangan-rank ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
                                 </td>
                                 <td style={{ fontWeight: 600 }}>{k.nama}</td>
                                 <td>{formatNumber(k.putih)}</td>
@@ -372,19 +455,14 @@ export default function KeuanganTelur() {
                                 <td style={{ fontWeight: 700, color: 'var(--primary-600)' }}>{formatCurrency(k.revenue)}</td>
                                 <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <div style={{
-                                            width: 60, height: 6, background: 'var(--gray-200)',
-                                            borderRadius: 3, overflow: 'hidden'
-                                        }}>
+                                        <div style={{ width: 60, height: 6, background: 'var(--gray-200)', borderRadius: 3, overflow: 'hidden' }}>
                                             <div style={{
-                                                width: monthRevenue.total > 0 ? `${(k.revenue / monthRevenue.total * 100)}%` : '0%',
-                                                height: '100%',
-                                                background: 'var(--primary-500)',
-                                                borderRadius: 3
+                                                width: monthData.revenue > 0 ? `${(k.revenue / monthData.revenue * 100)}%` : '0%',
+                                                height: '100%', background: 'var(--primary-500)', borderRadius: 3
                                             }} />
                                         </div>
                                         <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                                            {monthRevenue.total > 0 ? ((k.revenue / monthRevenue.total) * 100).toFixed(1) : 0}%
+                                            {monthData.revenue > 0 ? ((k.revenue / monthData.revenue) * 100).toFixed(1) : 0}%
                                         </span>
                                     </div>
                                 </td>
@@ -395,7 +473,7 @@ export default function KeuanganTelur() {
                         <tr style={{ background: 'var(--gray-50)', fontWeight: 700 }}>
                             <td colSpan="6" style={{ textAlign: 'right', paddingRight: 16 }}>TOTAL</td>
                             <td>{formatNumber(totalEggs)}</td>
-                            <td style={{ color: 'var(--primary-600)' }}>{formatCurrency(monthRevenue.total)}</td>
+                            <td style={{ color: 'var(--primary-600)' }}>{formatCurrency(monthData.revenue)}</td>
                             <td>100%</td>
                         </tr>
                     </tfoot>

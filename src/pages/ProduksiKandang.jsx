@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Search, X, Egg, Edit2, Trash2, ChevronLeft, ChevronRight, Home, Calendar } from 'lucide-react';
 import { formatNumber } from '../data/mockData';
+import FlowBar from '../components/FlowBar';
 
 const BULAN_LIST = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -245,6 +246,9 @@ export default function ProduksiKandang() {
 
     return (
         <div>
+            {/* Flow Bar */}
+            <FlowBar activeStep={1} />
+
             <div className="page-header">
                 <div className="page-header-row">
                     <div>
