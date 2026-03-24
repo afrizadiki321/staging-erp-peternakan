@@ -348,7 +348,7 @@ export default function GuestStoreFront() {
                     </div>
                 </div>
                 <div className="guest-footer-bottom">
-                    <p>© 2026 AyamKu Farm. All rights reserved. Built with ❤️</p>
+                    <p>© 2026 AyamKu Farm. All rights reserved. Built with ❤️ Muhammad Dicky Afriza</p>
                 </div>
             </footer>
 
