@@ -30,13 +30,13 @@ const navSections = [
             { to: '/keuangan', icon: DollarSign, label: 'Keuangan' },
         ]
     },
-    {
-        title: 'E-Commerce',
-        links: [
-            { to: '/toko', icon: Store, label: 'Toko Online', badge: 2 },
-            { to: '/pesanan-online', icon: ShoppingCart, label: 'Pesanan Online' },
-        ]
-    },
+    // {
+    //     title: 'E-Commerce',
+    //     links: [
+    //         { to: '/toko', icon: Store, label: 'Toko Online', badge: 2 },
+    //         { to: '/pesanan-online', icon: ShoppingCart, label: 'Pesanan Online' },
+    //     ]
+    // },
     {
         title: 'Lainnya',
         links: [
