@@ -1,6 +1,7 @@
 // ===== SHARED PRICE & DATA HELPERS =====
 
-export const DEFAULT_PRICES = { putih: 2200, krem: 2000, bs: 1200, fresh: 2500 };
+// Harga per KG (bukan per butir)
+export const DEFAULT_PRICES = { putih: 22000, krem: 20000, bs: 12000, fresh: 25000 };
 
 export const TELUR_TYPES = [
     { key: 'putih', label: 'Telur Putih', emoji: '⚪', color: '#e5e7eb', colorDark: '#6b7280' },
@@ -19,23 +20,32 @@ export const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ag
 export const TAHUN_DEFAULT = 2026;
 
 // ===== DAILY PRICES =====
-// Structure: { "2026-03-23": { putih: 2200, krem: 2000, bs: 1200, fresh: 2500 }, ... }
+// Structure: { "2026-03-23": { putih: 22000, krem: 20000, bs: 12000, fresh: 25000 }, ... }
 // Price for a date = most recent price set ON or BEFORE that date.
+// Harga dalam satuan Rupiah per KG
 
 export function loadDailyPrices() {
     const saved = localStorage.getItem('eggDailyPrices');
     if (saved) return JSON.parse(saved);
 
-    // Migrate from old fixed prices
+    // Migrate from old fixed prices (convert from per-butir to per-KG if values seem like per-butir)
     const oldPrices = localStorage.getItem('eggPrices');
     if (oldPrices) {
         const p = JSON.parse(oldPrices);
-        const initial = { [`${TAHUN_DEFAULT}-01-01`]: p };
+        // Heuristic: if prices < 10000, they were per-butir, multiply by ~10 for per-KG
+        const isPerButir = Object.values(p).some(v => v < 10000);
+        const converted = isPerButir ? {
+            putih: (p.putih || 2200) * 10,
+            krem: (p.krem || 2000) * 10,
+            bs: (p.bs || 1200) * 10,
+            fresh: (p.fresh || 2500) * 10,
+        } : p;
+        const initial = { [`${TAHUN_DEFAULT}-01-01`]: converted };
         localStorage.setItem('eggDailyPrices', JSON.stringify(initial));
         return initial;
     }
 
-    // Start with default prices
+    // Start with default prices (per KG)
     const initial = { [`${TAHUN_DEFAULT}-01-01`]: { ...DEFAULT_PRICES } };
     localStorage.setItem('eggDailyPrices', JSON.stringify(initial));
     return initial;
@@ -49,6 +59,7 @@ export function saveDailyPrices(prices) {
  * Get the effective price for a given date.
  * Finds the most recent price entry on or before the given date.
  * Falls back to DEFAULT_PRICES if no price is found.
+ * Returns prices in Rp/KG
  */
 export function getPriceForDate(dailyPrices, dateStr) {
     if (dailyPrices[dateStr]) return { ...dailyPrices[dateStr] };
@@ -109,12 +120,22 @@ export function formatDateDisplay(dateStr) {
 }
 
 /**
- * Calculate revenue for an egg entry using daily prices
+ * Calculate revenue for an egg entry using daily prices.
+ * Entry values are in KG, prices are in Rp/KG.
+ * Revenue = sum of (kg_per_type * price_per_kg)
  */
 export function calculateEntryRevenue(entry, dailyPrices) {
     const p = getPriceForDate(dailyPrices, entry.tanggal);
-    return ((parseInt(entry.putih) || 0) * p.putih) +
-        ((parseInt(entry.krem) || 0) * p.krem) +
-        ((parseInt(entry.bs) || 0) * p.bs) +
-        ((parseInt(entry.fresh) || 0) * p.fresh);
+    return ((parseFloat(entry.putih) || 0) * p.putih) +
+        ((parseFloat(entry.krem) || 0) * p.krem) +
+        ((parseFloat(entry.bs) || 0) * p.bs) +
+        ((parseFloat(entry.fresh) || 0) * p.fresh);
+}
+
+/**
+ * Format KG value for display
+ */
+export function formatKg(value) {
+    const num = parseFloat(value) || 0;
+    return num.toFixed(1);
 }

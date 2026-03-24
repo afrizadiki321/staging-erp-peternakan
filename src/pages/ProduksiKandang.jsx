@@ -55,8 +55,6 @@ function generateSampleData(kandangId, bulanIdx) {
             kg1000,
             gButir,
             fcr,
-            obat: '',
-            keterangan: mati > 2 ? 'GRAM' : ''
         });
     }
     return rows;
@@ -104,10 +102,10 @@ export default function ProduksiKandang() {
     const currentKandang = kandangList[activeKandang];
     const currentData = (currentKandang && allData[currentKandang.id] && allData[currentKandang.id][bulan]) || [];
 
-    // Row Form
+    // Row Form (without obat & keterangan)
     const emptyRow = {
         tanggal: '', nama: 'ULIL', umur: '', mati: '', ayam: '', butir: '',
-        kg: '', ransum: '', obat: '', keterangan: ''
+        kg: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
 
@@ -147,8 +145,6 @@ export default function ProduksiKandang() {
             kg1000: calc.kg1000,
             gButir: calc.gButir,
             fcr: calc.fcr,
-            obat: rowForm.obat,
-            keterangan: rowForm.keterangan,
         };
         const newData = { ...allData };
         if (!newData[currentKandang.id]) newData[currentKandang.id] = {};
@@ -177,8 +173,6 @@ export default function ProduksiKandang() {
             kg1000: calc.kg1000,
             gButir: calc.gButir,
             fcr: calc.fcr,
-            obat: rowForm.obat,
-            keterangan: rowForm.keterangan,
         };
         newData[currentKandang.id][bulan][showEditRow] = updatedRow;
         saveAllData(newData);
@@ -206,8 +200,6 @@ export default function ProduksiKandang() {
             butir: String(row.butir),
             kg: String(row.kg),
             ransum: String(row.ransum),
-            obat: row.obat || '',
-            keterangan: row.keterangan || '',
         });
         setShowEditRow(idx);
     };
@@ -358,21 +350,19 @@ export default function ProduksiKandang() {
                                 <th>KG/1000</th>
                                 <th>G/Butir</th>
                                 <th>FCR</th>
-                                <th>Obat</th>
-                                <th>Keterangan</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             {currentData.length === 0 ? (
                                 <tr>
-                                    <td colSpan="16" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
+                                    <td colSpan="14" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
                                         Belum ada data produksi untuk bulan ini. Klik "Tambah Data" untuk memulai.
                                     </td>
                                 </tr>
                             ) : (
                                 currentData.map((row, idx) => (
-                                    <tr key={row.id} className={row.keterangan === 'GRAM' ? 'row-highlight' : ''}>
+                                    <tr key={row.id}>
                                         <td>{row.no}</td>
                                         <td>{row.tanggal}</td>
                                         <td>{row.nama}</td>
@@ -386,8 +376,6 @@ export default function ProduksiKandang() {
                                         <td>{row.kg1000}</td>
                                         <td>{row.gButir}</td>
                                         <td>{row.fcr}</td>
-                                        <td>{row.obat}</td>
-                                        <td>{row.keterangan && <span className="badge badge-red">{row.keterangan}</span>}</td>
                                         <td>
                                             <div style={{ display: 'flex', gap: 4 }}>
                                                 <button className="btn btn-sm btn-secondary" onClick={() => startEdit(idx)}>
@@ -451,16 +439,6 @@ export default function ProduksiKandang() {
                                 <div className="form-group">
                                     <label>Ransum</label>
                                     <input name="ransum" value={rowForm.ransum} onChange={handleRowFormChange} type="number" placeholder="177" />
-                                </div>
-                            </div>
-                            <div className="grid-2">
-                                <div className="form-group">
-                                    <label>Obat</label>
-                                    <input name="obat" value={rowForm.obat} onChange={handleRowFormChange} type="text" placeholder="" />
-                                </div>
-                                <div className="form-group">
-                                    <label>Keterangan</label>
-                                    <input name="keterangan" value={rowForm.keterangan} onChange={handleRowFormChange} type="text" placeholder="GRAM, etc." />
                                 </div>
                             </div>
                             <div style={{ padding: '12px 16px', background: 'var(--gray-50)', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', color: 'var(--gray-500)' }}>
