@@ -48,7 +48,7 @@ export default function Settings() {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         {[
-                            { name: 'Ahmad Peternak', role: 'Administrator', email: 'ahmad@ayamsejahtera.co.id', initials: 'AP' },
+                            { name: 'Dicky Peternak', role: 'Administrator', email: 'dicky@ayamsejahtera.co.id', initials: 'AP' },
                             { name: 'Budi Hartono', role: 'Operator', email: 'budi@ayamsejahtera.co.id', initials: 'BH' },
                             { name: 'Siti Rahayu', role: 'Kasir', email: 'siti@ayamsejahtera.co.id', initials: 'SR' },
                             { name: 'Dedi Supriadi', role: 'Petugas Kandang', email: 'dedi@ayamsejahtera.co.id', initials: 'DS' },

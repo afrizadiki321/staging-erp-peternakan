@@ -94,7 +94,7 @@ export default function Sidebar({ user, onLogout }) {
                 <div className="sidebar-user">
                     <div className="user-avatar">{initials}</div>
                     <div className="user-info">
-                        <div className="user-name">{user?.name || 'Ahmad Peternak'}</div>
+                        <div className="user-name">{user?.name || 'Dicky Peternak'}</div>
                         <div className="user-role">{user?.role || 'Administrator'}</div>
                     </div>
                 </div>

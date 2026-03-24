@@ -19,7 +19,7 @@ export default function Login({ onLogin }) {
         await new Promise(r => setTimeout(r, 1200));
 
         if (email === 'admin@ayamku.com' && password === 'admin123') {
-            onLogin({ name: 'Ahmad Peternak', role: 'Administrator', email });
+            onLogin({ name: 'Dicky Peternak', role: 'Administrator', email });
             navigate('/');
         } else {
             setError('Email atau password salah. Coba: admin@ayamku.com / admin123');
@@ -50,7 +50,7 @@ export default function Login({ onLogin }) {
                         </div>
                         <h2>Kelola Peternakan Anda dengan Mudah & Modern</h2>
                         <p>Sistem manajemen peternakan terintegrasi dengan fitur lengkap: manajemen ternak, inventori, penjualan, keuangan, dan toko online.</p>
-                        
+
                         <div className="branding-features">
                             <div className="branding-feature">
                                 <div className="feature-dot"></div>

@@ -92,7 +92,7 @@ export const ecommerceProducts = [
 ];
 
 export const ecommerceOrders = [
-    { id: 'EC-2026-001', tanggal: '2026-02-12', pelanggan: 'Ahmad Setiawan', items: '3x Telur Grade A', total: 198000, status: 'Diproses', alamat: 'Jl. Merdeka 45, Bandung' },
+    { id: 'EC-2026-001', tanggal: '2026-02-12', pelanggan: 'Dicky Afriza', items: '3x Telur Grade A', total: 198000, status: 'Diproses', alamat: 'Jl. Merdeka 45, Bandung' },
     { id: 'EC-2026-002', tanggal: '2026-02-12', pelanggan: 'Siti Nurhaliza', items: '2x Telur Omega-3', total: 76000, status: 'Dikirim', alamat: 'Jl. Gatot Subroto 12, Jakarta' },
     { id: 'EC-2026-003', tanggal: '2026-02-11', pelanggan: 'Budi Prasetyo', items: '1x Paket Hemat 5 Tray', total: 310000, status: 'Selesai', alamat: 'Jl. Ahmad Yani 88, Surabaya' },
     { id: 'EC-2026-004', tanggal: '2026-02-11', pelanggan: 'Dewi Kartini', items: '10x Ayam Afkir', total: 450000, status: 'Selesai', alamat: 'Jl. Sudirman 22, Semarang' },
@@ -102,7 +102,7 @@ export const ecommerceOrders = [
 export const recentTransactions = [
     { id: 1, deskripsi: 'Penjualan Telur - Toko Budi Jaya', jumlah: 1100000, tipe: 'masuk', tanggal: '2026-02-12' },
     { id: 2, deskripsi: 'Pembelian Pakan Layer', jumlah: 15600000, tipe: 'keluar', tanggal: '2026-02-11' },
-    { id: 3, deskripsi: 'Penjualan Online - Ahmad Setiawan', jumlah: 198000, tipe: 'masuk', tanggal: '2026-02-12' },
+    { id: 3, deskripsi: 'Penjualan Online - Dicky Afriza', jumlah: 198000, tipe: 'masuk', tanggal: '2026-02-12' },
     { id: 4, deskripsi: 'Gaji Karyawan Januari', jumlah: 8500000, tipe: 'keluar', tanggal: '2026-02-10' },
     { id: 5, deskripsi: 'Penjualan Telur - RM Sederhana', jumlah: 2000000, tipe: 'masuk', tanggal: '2026-02-10' },
 ];
