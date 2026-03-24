@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, Bird, Package, ShoppingCart, Receipt,
     DollarSign, BarChart3, Settings, Store, ClipboardList, Egg, LogOut,
-    Factory, Grid3X3, Wallet
+    Factory, Grid3X3, Wallet, X
 } from 'lucide-react';
 
 const navSections = [
@@ -46,7 +46,7 @@ const navSections = [
     }
 ];
 
-export default function Sidebar({ user, onLogout }) {
+export default function Sidebar({ user, onLogout, isOpen, onClose }) {
     const navigate = useNavigate();
 
     const handleLogout = () => {
@@ -59,7 +59,7 @@ export default function Sidebar({ user, onLogout }) {
         : 'AP';
 
     return (
-        <aside className="sidebar">
+        <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
             <div className="sidebar-logo">
                 <div className="logo-icon">
                     <Egg size={20} />
@@ -68,6 +68,9 @@ export default function Sidebar({ user, onLogout }) {
                     <h1>AyamKu ERP</h1>
                     <span>Farm Management System</span>
                 </div>
+                <button className="sidebar-close-btn" onClick={onClose}>
+                    <X size={20} />
+                </button>
             </div>
 
             <nav className="sidebar-nav">

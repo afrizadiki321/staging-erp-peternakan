@@ -3647,6 +3647,52 @@ table {
   box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3);
 }
 
+/* ===== MOBILE SIDEBAR TOGGLE ===== */
+.header-menu-btn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--gray-600);
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.header-menu-btn:hover {
+  background: var(--gray-100);
+  color: var(--gray-800);
+}
+
+.sidebar-close-btn {
+  display: none;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--sidebar-text);
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
+}
+
+.sidebar-close-btn:hover {
+  background: var(--sidebar-hover);
+  color: white;
+}
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+  z-index: 99;
+  animation: fadeIn 0.2s ease;
+}
+
 /* ===== RESPONSIVE FOR NEW PAGES ===== */
 @media (max-width: 900px) {
   .egg-price-cards {
@@ -3692,22 +3738,413 @@ table {
   }
 }
 
-@media (max-width: 600px) {
+/* ===== TABLET BREAKPOINT ===== */
+@media (max-width: 768px) {
+  /* Sidebar - hidden by default, slide in on toggle */
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform var(--transition-base);
+    z-index: 100;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-close-btn {
+    display: flex;
+  }
+
+  .sidebar-overlay {
+    display: block;
+  }
+
+  .header-menu-btn {
+    display: flex;
+  }
+
+  /* Main area adjustments */
+  .main-area {
+    margin-left: 0 !important;
+  }
+
+  .main-content {
+    padding: 16px;
+  }
+
+  .header {
+    padding: 0 16px;
+    gap: 10px;
+  }
+
+  .header-search {
+    max-width: none;
+    flex: 1;
+  }
+
+  .header-date span {
+    display: none;
+  }
+
+  /* Page header */
+  .page-header h2 {
+    font-size: 1.3rem;
+  }
+
+  .page-header-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  /* Grids */
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 12px;
+  }
+
+  /* Cards */
+  .card {
+    padding: 16px;
+  }
+
+  .stat-card {
+    padding: 14px 16px;
+  }
+
+  .stat-value {
+    font-size: 1.3rem;
+  }
+
+  /* Tables - horizontal scroll */
+  .data-table-card {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table {
+    min-width: 600px;
+  }
+
+  .data-table thead th {
+    padding: 10px 12px;
+    font-size: 0.7rem;
+  }
+
+  .data-table tbody td {
+    padding: 10px 12px;
+    font-size: 0.82rem;
+  }
+
+  /* Charts */
+  .chart-container {
+    height: 220px !important;
+    min-height: 220px;
+  }
+
+  /* Modal */
+  .modal,
+  .finance-modal {
+    width: 95%;
+    max-height: 90vh;
+  }
+
+  /* Product grid */
+  .product-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  /* Finance excel view */
+  .excel-dashboard {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Login page */
+  .login-container {
+    flex-direction: column;
+  }
+
+  .login-branding {
+    display: none;
+  }
+
+  .login-form-side {
+    padding: 24px;
+  }
+}
+
+/* ===== MOBILE BREAKPOINT ===== */
+@media (max-width: 480px) {
+  html {
+    font-size: 13px;
+  }
+
+  .main-content {
+    padding: 12px;
+  }
+
+  .header {
+    padding: 0 12px;
+    height: 56px;
+  }
+
+  .header-search input {
+    font-size: 0.8rem;
+    padding: 7px 12px 7px 36px;
+  }
+
+  /* Page header */
+  .page-header {
+    margin-bottom: 16px;
+  }
+
+  .page-header h2 {
+    font-size: 1.15rem;
+  }
+
+  .page-header p {
+    font-size: 0.8rem;
+  }
+
+  /* Stats */
+  .stats-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .stat-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .stat-value {
+    font-size: 1.1rem;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+  }
+
+  .stat-change {
+    font-size: 0.65rem;
+    padding: 1px 6px;
+  }
+
+  /* Cards */
+  .card {
+    padding: 14px;
+    border-radius: var(--radius-md);
+  }
+
+  .card-header {
+    margin-bottom: 14px;
+  }
+
+  .card-header h3 {
+    font-size: 0.9rem;
+  }
+
+  /* Charts */
+  .chart-container {
+    height: 180px !important;
+    min-height: 180px;
+  }
+
+  /* Tables */
+  .data-table {
+    min-width: 500px;
+  }
+
+  .data-table thead th {
+    padding: 8px 10px;
+    font-size: 0.65rem;
+  }
+
+  .data-table tbody td {
+    padding: 8px 10px;
+    font-size: 0.78rem;
+  }
+
+  .data-table-header {
+    padding: 14px 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  /* Buttons */
+  .btn {
+    padding: 7px 14px;
+    font-size: 0.8rem;
+  }
+
+  .btn-sm {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
+
+  /* Badges */
+  .badge {
+    padding: 2px 8px;
+    font-size: 0.68rem;
+  }
+
+  /* Tabs */
+  .tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 2px;
+  }
+
+  .tab-btn {
+    padding: 8px 14px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  /* Modal */
+  .modal,
+  .finance-modal {
+    width: 96%;
+    border-radius: var(--radius-md);
+  }
+
+  .modal-header,
+  .finance-modal-header {
+    padding: 14px 18px;
+  }
+
+  .modal-body,
+  .finance-modal-body {
+    padding: 16px 18px;
+  }
+
+  .modal-footer,
+  .finance-modal-footer {
+    padding: 12px 18px;
+  }
+
+  /* Product grid */
+  .product-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .product-image {
+    height: 130px;
+  }
+
+  .product-info {
+    padding: 12px;
+  }
+
+  .product-info h4 {
+    font-size: 0.82rem;
+  }
+
+  .product-price {
+    font-size: 0.95rem;
+  }
+
+  /* Egg price cards */
   .egg-price-cards {
     grid-template-columns: 1fr;
   }
+
   .keuangan-egg-revenue-grid {
     grid-template-columns: 1fr;
   }
-  .stats-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
-  }
+
+  /* Flow bar */
   .flow-bar {
     justify-content: flex-start;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
+    padding: 8px 10px;
   }
+
+  .flow-step {
+    padding: 5px 10px;
+    font-size: 0.7rem;
+    min-width: max-content;
+  }
+
+  /* Produksi month nav */
+  .produksi-month-nav {
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .produksi-month-label {
+    font-size: 0.85rem;
+  }
+
+  /* Correlation cards */
+  .correlation-cards {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .correlation-arrow {
+    transform: rotate(90deg);
+    padding: 2px 0;
+    font-size: 1rem;
+  }
+
+  .correlation-card {
+    padding: 12px;
+  }
+
+  /* Price dropdown */
   .price-dropdown {
-    width: 300px;
-    right: -40px;
+    width: calc(100vw - 40px);
+    right: -10px;
+  }
+
+  /* Login */
+  .login-form-side {
+    padding: 20px;
+  }
+
+  .login-form-side h2 {
+    font-size: 1.4rem;
+  }
+
+  /* Settings */
+  .settings-card {
+    padding: 16px;
   }
 }
+
+/* ===== VERY SMALL SCREENS ===== */
+@media (max-width: 360px) {
+  .stats-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .stat-card {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .product-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
