@@ -1,40 +1,224 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     Bird, Egg, TrendingUp, Wheat, Activity, AlertTriangle,
-    ArrowUpRight, ArrowDownRight, ShoppingCart, Plus
+    ArrowUpRight, ArrowDownRight, ShoppingCart, Plus, Loader, RefreshCw
 } from 'lucide-react';
 import {
     LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip, ResponsiveContainer, Legend, AreaChart, Area
 } from 'recharts';
-import {
-    dashboardStats, productionData, revenueData, recentTransactions,
-    formatCurrency, formatNumber
-} from '../data/mockData';
+import { formatCurrency, formatNumber } from '../data/mockData';
+import { supabase } from '../lib/supabaseClient';
+
+function getMonthName(idx) {
+    return ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][idx];
+}
+
+function formatDateShort(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(dateStr + 'T00:00:00');
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+}
 
 export default function Dashboard() {
     const [chartType, setChartType] = useState('produksi');
+    const [loading, setLoading] = useState(true);
+
+    // Dynamic data
+    const [flocksData, setFlocksData] = useState([]);
+    const [inventoryData, setInventoryData] = useState([]);
+    const [produksiData, setProduksiData] = useState([]);
+    const [ransumData, setRansumData] = useState([]);
+    const [jualBeliData, setJualBeliData] = useState([]);
+    const [salesData, setSalesData] = useState([]);
+    const [purchasesData, setPurchasesData] = useState([]);
+
+    const fetchAllData = useCallback(async () => {
+        if (!supabase) { setLoading(false); return; }
+        try {
+            setLoading(true);
+            const [flocksRes, invRes, prodRes, ransumRes, jbRes, salesRes, purchasesRes] = await Promise.all([
+                supabase.from('flocks').select('*'),
+                supabase.from('inventory_items').select('*'),
+                supabase.from('produksi_harian').select('*').order('tanggal', { ascending: true }),
+                supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
+                supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
+                supabase.from('sales_orders').select('*').order('tanggal', { ascending: false }).limit(10),
+                supabase.from('purchase_orders').select('*').order('tanggal', { ascending: false }).limit(10),
+            ]);
+
+            setFlocksData(flocksRes.data || []);
+            setInventoryData(invRes.data || []);
+            setProduksiData(prodRes.data || []);
+            setRansumData(ransumRes.data || []);
+            setJualBeliData(jbRes.data || []);
+            setSalesData(salesRes.data || []);
+            setPurchasesData(purchasesRes.data || []);
+        } catch (err) {
+            console.error('Error fetching dashboard:', err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { fetchAllData(); }, [fetchAllData]);
+
+    // ===== CALCULATED STATS =====
+    const totalAyam = useMemo(() => flocksData.reduce((a, f) => a + (parseInt(f.jumlah) || 0), 0), [flocksData]);
+    const totalProduksi = useMemo(() => {
+        // Get latest day's production
+        if (produksiData.length === 0) return 0;
+        const latestDate = produksiData[produksiData.length - 1]?.tanggal;
+        return produksiData.filter(p => p.tanggal === latestDate).reduce((a, p) => a + (p.butir || 0), 0);
+    }, [produksiData]);
+
+    const totalPendapatan = useMemo(() => {
+        return jualBeliData.reduce((a, j) => a + ((j.jumlah || 0) * (j.h_jual || 0)), 0) +
+            salesData.reduce((a, s) => a + (s.total || 0), 0);
+    }, [jualBeliData, salesData]);
+
+    const totalStokPakan = useMemo(() => {
+        return inventoryData.filter(i => i.kategori === 'pakan').reduce((a, i) => a + (parseFloat(i.stok) || 0), 0);
+    }, [inventoryData]);
+
+    const mortalitas = useMemo(() => {
+        const vals = flocksData.map(f => parseFloat(f.mortalitas) || 0).filter(v => v > 0);
+        return vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '0';
+    }, [flocksData]);
+
+    const lowStockCount = useMemo(() => {
+        return inventoryData.filter(i => parseFloat(i.stok) <= parseFloat(i.min_stok) && parseFloat(i.min_stok) > 0).length;
+    }, [inventoryData]);
+
+    // ===== PRODUCTION CHART DATA =====
+    const productionChartData = useMemo(() => {
+        const monthMap = {};
+        produksiData.forEach(p => {
+            const d = new Date(p.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), produksi: 0 };
+            monthMap[key].produksi += p.butir || 0;
+        });
+        return Object.values(monthMap);
+    }, [produksiData]);
+
+    // ===== REVENUE CHART DATA =====
+    const revenueChartData = useMemo(() => {
+        const monthMap = {};
+        // Pemasukan from jual beli
+        jualBeliData.forEach(j => {
+            const d = new Date(j.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
+            monthMap[key].pendapatan += (j.jumlah || 0) * (j.h_jual || 0);
+        });
+        // Pemasukan from sales orders
+        salesData.forEach(s => {
+            const d = new Date(s.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
+            monthMap[key].pendapatan += s.total || 0;
+        });
+        // Pengeluaran from ransum
+        ransumData.forEach(r => {
+            const d = new Date(r.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
+            monthMap[key].pengeluaran += (r.hendy || 0) * (r.harga || 0);
+        });
+        // Pengeluaran from purchases
+        purchasesData.forEach(p => {
+            const d = new Date(p.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
+            monthMap[key].pengeluaran += p.total || 0;
+        });
+        return Object.values(monthMap);
+    }, [jualBeliData, salesData, ransumData, purchasesData]);
+
+    // ===== RECENT TRANSACTIONS =====
+    const recentTransactions = useMemo(() => {
+        const items = [];
+        // From finance jual beli
+        jualBeliData.slice(-5).forEach(j => {
+            items.push({
+                id: 'jb-' + j.id,
+                deskripsi: `Jual telur ke ${j.nama}`,
+                jumlah: (j.jumlah || 0) * (j.h_jual || 0),
+                tipe: 'masuk',
+                tanggal: j.tanggal,
+            });
+        });
+        // From sales orders
+        salesData.slice(0, 5).forEach(s => {
+            items.push({
+                id: 'so-' + s.id,
+                deskripsi: `Penjualan ke ${s.pelanggan}`,
+                jumlah: s.total || 0,
+                tipe: 'masuk',
+                tanggal: s.tanggal,
+            });
+        });
+        // From ransum 
+        ransumData.slice(-3).forEach(r => {
+            items.push({
+                id: 'rs-' + r.id,
+                deskripsi: `Pembelian ransum (${r.hendy} unit)`,
+                jumlah: (r.hendy || 0) * (r.harga || 0),
+                tipe: 'keluar',
+                tanggal: r.tanggal,
+            });
+        });
+        // From purchase orders
+        purchasesData.slice(0, 3).forEach(p => {
+            items.push({
+                id: 'po-' + p.id,
+                deskripsi: `Pembelian dari ${p.supplier}`,
+                jumlah: p.total || 0,
+                tipe: 'keluar',
+                tanggal: p.tanggal,
+            });
+        });
+        return items.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '')).slice(0, 8);
+    }, [jualBeliData, salesData, ransumData, purchasesData]);
 
     const stats = [
-        { label: 'Total Ayam', value: formatNumber(dashboardStats.totalAyam), icon: Bird, color: 'green', change: '+250', up: true },
-        { label: 'Produksi Telur / Hari', value: formatNumber(dashboardStats.produksiTelur), icon: Egg, color: 'amber', change: '+5.2%', up: true },
-        { label: 'Pendapatan Bulan Ini', value: formatCurrency(dashboardStats.pendapatan), icon: TrendingUp, color: 'blue', change: '+12.8%', up: true },
-        { label: 'Stok Pakan (kg)', value: formatNumber(dashboardStats.stokPakan), icon: Wheat, color: 'purple', change: '-15%', up: false },
-        { label: 'Tingkat Mortalitas', value: dashboardStats.mortalitas + '%', icon: Activity, color: 'red', change: '-0.3%', up: true },
-        { label: 'Feed Conversion Ratio', value: dashboardStats.feedConversion, icon: AlertTriangle, color: 'orange', change: '-0.1', up: true },
+        { label: 'Total Ayam', value: formatNumber(totalAyam), icon: Bird, color: 'green', change: `${flocksData.length} kandang`, up: true },
+        { label: 'Produksi Telur / Hari', value: formatNumber(totalProduksi), icon: Egg, color: 'amber', change: produksiData.length > 0 ? 'Data real' : 'Belum ada data', up: true },
+        { label: 'Total Pendapatan', value: formatCurrency(totalPendapatan), icon: TrendingUp, color: 'blue', change: 'Dari Supabase', up: true },
+        { label: 'Stok Pakan (kg)', value: formatNumber(totalStokPakan), icon: Wheat, color: 'purple', change: lowStockCount > 0 ? `${lowStockCount} stok rendah` : 'Aman', up: lowStockCount === 0 },
+        { label: 'Mortalitas Rata-rata', value: mortalitas + '%', icon: Activity, color: 'red', change: 'Dari data ternak', up: parseFloat(mortalitas) < 2 },
+        { label: 'Item Inventori', value: inventoryData.length, icon: AlertTriangle, color: 'orange', change: `${lowStockCount} perlu restock`, up: lowStockCount === 0 },
     ];
+
+    if (loading) {
+        return (
+            <div style={{ padding: 80, textAlign: 'center', color: 'var(--gray-400)' }}>
+                <Loader size={32} className="spin" style={{ margin: '0 auto 16px', display: 'block' }} />
+                <p style={{ fontSize: '0.95rem' }}>Memuat dashboard...</p>
+                <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { animation: spin 1s linear infinite; }`}</style>
+            </div>
+        );
+    }
 
     return (
         <div>
+            <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { animation: spin 1s linear infinite; }`}</style>
+
             <div className="page-header">
                 <div className="page-header-row">
                     <div>
                         <h2>Dashboard</h2>
                         <p>Selamat datang kembali! Berikut ringkasan peternakan Anda.</p>
                     </div>
-                    <button className="btn btn-primary">
-                        <Plus size={16} /> Catat Produksi
-                    </button>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                        <button className="btn btn-secondary" onClick={fetchAllData}>
+                            <RefreshCw size={15} /> Refresh
+                        </button>
+                        <button className="btn btn-primary">
+                            <Plus size={16} /> Catat Produksi
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -59,7 +243,7 @@ export default function Dashboard() {
             <div className="grid-2" style={{ marginBottom: 24 }}>
                 <div className="card">
                     <div className="card-header">
-                        <h3>📈 Grafik Produksi Telur</h3>
+                        <h3>📈 Grafik Data</h3>
                         <div style={{ display: 'flex', gap: 6 }}>
                             <button className={`btn btn-sm ${chartType === 'produksi' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setChartType('produksi')}>Produksi</button>
                             <button className={`btn btn-sm ${chartType === 'revenue' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setChartType('revenue')}>Pendapatan</button>
@@ -68,31 +252,48 @@ export default function Dashboard() {
                     <div className="chart-container">
                         <ResponsiveContainer width="100%" height="100%">
                             {chartType === 'produksi' ? (
-                                <AreaChart data={productionData}>
-                                    <defs>
-                                        <linearGradient id="produksiGrad" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                                    <XAxis dataKey="bulan" fontSize={12} />
-                                    <YAxis fontSize={12} />
-                                    <Tooltip />
-                                    <Legend />
-                                    <Area type="monotone" dataKey="produksi" stroke="#10b981" strokeWidth={2.5} fill="url(#produksiGrad)" name="Produksi" />
-                                    <Line type="monotone" dataKey="target" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 5" name="Target" dot={false} />
-                                </AreaChart>
+                                productionChartData.length > 0 ? (
+                                    <AreaChart data={productionChartData}>
+                                        <defs>
+                                            <linearGradient id="produksiGrad" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                                                <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                                            </linearGradient>
+                                        </defs>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                        <XAxis dataKey="bulan" fontSize={12} />
+                                        <YAxis fontSize={12} />
+                                        <Tooltip />
+                                        <Legend />
+                                        <Area type="monotone" dataKey="produksi" stroke="#10b981" strokeWidth={2.5} fill="url(#produksiGrad)" name="Produksi" />
+                                    </AreaChart>
+                                ) : (
+                                    <BarChart data={[{ bulan: '-', produksi: 0 }]}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                        <XAxis dataKey="bulan" fontSize={12} />
+                                        <YAxis fontSize={12} />
+                                        <Bar dataKey="produksi" fill="#10b981" name="Produksi" />
+                                    </BarChart>
+                                )
                             ) : (
-                                <BarChart data={revenueData}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                                    <XAxis dataKey="bulan" fontSize={12} />
-                                    <YAxis fontSize={12} tickFormatter={(v) => `${v / 1000000}jt`} />
-                                    <Tooltip formatter={(v) => formatCurrency(v)} />
-                                    <Legend />
-                                    <Bar dataKey="pendapatan" fill="#10b981" radius={[4, 4, 0, 0]} name="Pendapatan" />
-                                    <Bar dataKey="pengeluaran" fill="#f87171" radius={[4, 4, 0, 0]} name="Pengeluaran" />
-                                </BarChart>
+                                revenueChartData.length > 0 ? (
+                                    <BarChart data={revenueChartData}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                        <XAxis dataKey="bulan" fontSize={12} />
+                                        <YAxis fontSize={12} tickFormatter={(v) => `${v / 1000000}jt`} />
+                                        <Tooltip formatter={(v) => formatCurrency(v)} />
+                                        <Legend />
+                                        <Bar dataKey="pendapatan" fill="#10b981" radius={[4, 4, 0, 0]} name="Pendapatan" />
+                                        <Bar dataKey="pengeluaran" fill="#f87171" radius={[4, 4, 0, 0]} name="Pengeluaran" />
+                                    </BarChart>
+                                ) : (
+                                    <BarChart data={[{ bulan: '-', pendapatan: 0, pengeluaran: 0 }]}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                        <XAxis dataKey="bulan" fontSize={12} />
+                                        <YAxis fontSize={12} />
+                                        <Bar dataKey="pendapatan" fill="#10b981" name="Pendapatan" />
+                                    </BarChart>
+                                )
                             )}
                         </ResponsiveContainer>
                     </div>
@@ -101,38 +302,42 @@ export default function Dashboard() {
                 <div className="card">
                     <div className="card-header">
                         <h3>💰 Transaksi Terbaru</h3>
-                        <button className="btn btn-sm btn-secondary">Lihat Semua</button>
+                        <button className="btn btn-sm btn-secondary" onClick={fetchAllData}>Refresh</button>
                     </div>
                     <div>
-                        {recentTransactions.map((tx) => (
-                            <div key={tx.id} style={{
-                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                padding: '12px 0', borderBottom: '1px solid var(--gray-100)'
-                            }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                    <div style={{
-                                        width: 38, height: 38, borderRadius: '50%',
-                                        background: tx.tipe === 'masuk' ? 'var(--primary-50)' : '#fef2f2',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center'
-                                    }}>
-                                        {tx.tipe === 'masuk'
-                                            ? <ArrowUpRight size={16} color="var(--primary-600)" />
-                                            : <ArrowDownRight size={16} color="var(--red-500)" />
-                                        }
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '0.88rem', fontWeight: 500 }}>{tx.deskripsi}</div>
-                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{tx.tanggal}</div>
-                                    </div>
-                                </div>
-                                <div style={{
-                                    fontWeight: 700, fontSize: '0.9rem',
-                                    color: tx.tipe === 'masuk' ? 'var(--primary-600)' : 'var(--red-500)'
+                        {recentTransactions.length === 0 ? (
+                            <div style={{ padding: 24, textAlign: 'center', color: 'var(--gray-400)' }}>Belum ada transaksi.</div>
+                        ) : (
+                            recentTransactions.map((tx) => (
+                                <div key={tx.id} style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    padding: '12px 0', borderBottom: '1px solid var(--gray-100)'
                                 }}>
-                                    {tx.tipe === 'masuk' ? '+' : '-'}{formatCurrency(tx.jumlah)}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                                        <div style={{
+                                            width: 38, height: 38, borderRadius: '50%',
+                                            background: tx.tipe === 'masuk' ? 'var(--primary-50)' : '#fef2f2',
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                        }}>
+                                            {tx.tipe === 'masuk'
+                                                ? <ArrowUpRight size={16} color="var(--primary-600)" />
+                                                : <ArrowDownRight size={16} color="var(--red-500)" />
+                                            }
+                                        </div>
+                                        <div>
+                                            <div style={{ fontSize: '0.88rem', fontWeight: 500 }}>{tx.deskripsi}</div>
+                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{formatDateShort(tx.tanggal)}</div>
+                                        </div>
+                                    </div>
+                                    <div style={{
+                                        fontWeight: 700, fontSize: '0.9rem',
+                                        color: tx.tipe === 'masuk' ? 'var(--primary-600)' : 'var(--red-500)'
+                                    }}>
+                                        {tx.tipe === 'masuk' ? '+' : '-'}{formatCurrency(tx.jumlah)}
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </div>
             </div>

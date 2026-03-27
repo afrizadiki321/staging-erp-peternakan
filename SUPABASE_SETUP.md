@@ -48,16 +48,26 @@ VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
 ## 4. Buat Tabel Database
 
-Kita akan membuat tabel `flocks` (Data Kandang) secara otomatis menggunakan script SQL yang sudah disediakan.
+Ada **3 file SQL** yang harus dijalankan secara berurutan:
 
 1.  Kembali ke dashboard Supabase di browser.
 2.  Klik menu **SQL Editor** (ikon terminal `>_` di menu kiri).
 3.  Klik **"New Query"**.
-4.  Buka file `supabase_setup.sql` yang ada di VS Code Anda.
-5.  **Copy semua isinya**, lalu **Paste** ke dalam editor SQL di Supabase.
-6.  Klik tombol **"Run"** (atau `Ctrl+Enter`) di pojok kanan bawah editor.
 
-*Jika berhasil, akan muncul pesan "Success".*
+### Script 1: Tabel Utama (Ternak & Produksi)
+4.  Buka file `supabase_setup.sql` → **Copy semua isinya** → **Paste** ke SQL Editor → **Run**.
+
+### Script 2: Tabel Keuangan
+5.  Klik **"New Query"** lagi.
+6.  Buka file `supabase_finance.sql` → **Copy semua isinya** → **Paste** → **Run**.
+
+### Script 3: Tabel Inventori, Pembelian & Penjualan
+7.  Klik **"New Query"** lagi.
+8.  Buka file `supabase_inventory_sales.sql` → **Copy semua isinya** → **Paste** → **Run**.
+
+> **PENTING:** Script ke-3 berisi trigger database yang otomatis menambah/mengurangi stok inventori saat ada transaksi pembelian atau penjualan.
+
+*Jika berhasil, akan muncul pesan "Success" untuk masing-masing query.*
 
 ---
 

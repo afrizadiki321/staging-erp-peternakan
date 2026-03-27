@@ -27,3 +27,17 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Supabase
+supabase/.temp
+supabase/config.toml
+supabase/.branches
+supabase/migrations/*.sql
+
+# Environment variables (WAJIB!)
+.env
+.env.local
+.env.*.local
+
+# Supabase keys
+supabase/.env
