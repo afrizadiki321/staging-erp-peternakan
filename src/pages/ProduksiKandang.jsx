@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Plus, Search, X, Egg, Edit2, Trash2, ChevronLeft, ChevronRight, Home, Calendar } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Search, X, Egg, Edit2, Trash2, ChevronLeft, ChevronRight, Home, Calendar, RefreshCw } from 'lucide-react';
 import { formatNumber } from '../data/mockData';
 import FlowBar from '../components/FlowBar';
+import { supabase } from '../lib/supabaseClient';
 
 const BULAN_LIST = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -10,109 +11,142 @@ const BULAN_LIST = [
 
 const TAHUN_DEFAULT = 2026;
 
-// Generate default 12 kandang
-function generateDefaultKandang() {
-    const kandangs = [];
-    const names = ['BAPAK 1', 'BAPAK 2', 'BAPAK 3', 'ZYDAN 1', 'ZYDAN 2', 'ADIBA', 'AQILLA', 'KANDANG 8', 'KANDANG 9', 'KANDANG 10', 'KANDANG 11', 'KANDANG 12'];
-    for (let i = 0; i < 12; i++) {
-        kandangs.push({
-            id: i + 1,
-            nama: names[i],
-        });
-    }
-    return kandangs;
-}
-
-// Generate sample production data for a kandang in a given month
-function generateSampleData(kandangId, bulanIdx) {
-    const daysInMonth = new Date(TAHUN_DEFAULT, bulanIdx + 1, 0).getDate();
-    const rows = [];
-    let ayam = 1662 - (kandangId * 2);
-    for (let d = 1; d <= daysInMonth; d++) {
-        const umur = 93 + Math.floor(d / 7);
-        const mati = Math.random() < 0.3 ? Math.floor(Math.random() * 3) + 1 : 0;
-        if (mati > 0) ayam -= mati;
-        const butir = Math.round(ayam * (0.75 + Math.random() * 0.1));
-        const beratPerButir = 60 + Math.random() * 8;
-        const kg = parseFloat(((butir * beratPerButir) / 1000).toFixed(2));
-        const ransum = parseFloat((ayam * 0.115 + Math.random() * 5).toFixed(2));
-        const hd = parseFloat(((butir / ayam) * 100).toFixed(2));
-        const kg1000 = parseFloat(((kg / ayam) * 1000).toFixed(2));
-        const gButir = parseFloat(((kg * 1000) / butir).toFixed(2));
-        const fcr = parseFloat((ransum / kg).toFixed(2));
-        rows.push({
-            id: `${kandangId}-${bulanIdx}-${d}`,
-            no: d,
-            tanggal: `${d}/${bulanIdx + 1}/${TAHUN_DEFAULT}`,
-            nama: 'ULIL',
-            umur,
-            mati: mati || '-',
-            ayam,
-            butir,
-            kg,
-            ransum,
-            hd,
-            kg1000,
-            gButir,
-            fcr,
-        });
-    }
-    return rows;
-}
+// Default kandang names
+const DEFAULT_KANDANG_NAMES = ['BAPAK 1', 'BAPAK 2', 'BAPAK 3', 'ZYDAN 1', 'ZYDAN 2', 'ADIBA', 'AQILLA', 'KANDANG 8', 'KANDANG 9', 'KANDANG 10', 'KANDANG 11', 'KANDANG 12'];
 
 export default function ProduksiKandang() {
-    // Load kandang list from localStorage or default
-    const [kandangList, setKandangList] = useState(() => {
-        const saved = localStorage.getItem('kandangList');
-        return saved ? JSON.parse(saved) : generateDefaultKandang();
-    });
-
+    const [kandangList, setKandangList] = useState([]);
     const [activeKandang, setActiveKandang] = useState(0);
     const [bulan, setBulan] = useState(new Date().getMonth());
     const [showAddKandang, setShowAddKandang] = useState(false);
     const [showAddRow, setShowAddRow] = useState(false);
     const [showEditRow, setShowEditRow] = useState(null);
     const [namaKandangBaru, setNamaKandangBaru] = useState('');
+    const [currentData, setCurrentData] = useState([]);
+    const [loading, setLoading] = useState(true);
 
-    // Production data stored in localStorage
-    const [allData, setAllData] = useState(() => {
-        const saved = localStorage.getItem('produksiData');
-        if (saved) return JSON.parse(saved);
-        // Generate sample data for all kandang, all months
-        const data = {};
-        generateDefaultKandang().forEach(k => {
-            data[k.id] = {};
-            for (let m = 0; m < 12; m++) {
-                data[k.id][m] = generateSampleData(k.id, m);
-            }
-        });
-        return data;
-    });
-
-    const saveAllData = (newData) => {
-        setAllData(newData);
-        localStorage.setItem('produksiData', JSON.stringify(newData));
-    };
-
-    const saveKandangList = (newList) => {
-        setKandangList(newList);
-        localStorage.setItem('kandangList', JSON.stringify(newList));
-    };
-
-    const currentKandang = kandangList[activeKandang];
-    const currentData = (currentKandang && allData[currentKandang.id] && allData[currentKandang.id][bulan]) || [];
-
-    // Row Form (without obat & keterangan)
+    // Row Form
     const emptyRow = {
         tanggal: '', nama: 'ULIL', umur: '', mati: '', ayam: '', butir: '',
         kg: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
 
-    const handleRowFormChange = (e) => {
-        const { name, value } = e.target;
-        setRowForm(prev => ({ ...prev, [name]: value }));
+    // ===== LOAD KANDANG =====
+    const loadKandang = useCallback(async () => {
+        if (!supabase) return;
+        const { data, error } = await supabase.from('kandang').select('*').eq('is_active', true).order('id');
+        if (error) { console.error('Error loading kandang:', error); return; }
+
+        if (data && data.length > 0) {
+            setKandangList(data);
+        } else {
+            // Seed default kandang
+            const inserts = DEFAULT_KANDANG_NAMES.map(nama => ({ nama, is_active: true }));
+            const { data: inserted, error: insertErr } = await supabase.from('kandang').insert(inserts).select();
+            if (!insertErr && inserted) {
+                setKandangList(inserted);
+                // Seed sample production data for first 3 kandang
+                await seedSampleData(inserted.slice(0, 3));
+            }
+        }
+    }, []);
+
+    // ===== SEED SAMPLE DATA =====
+    const seedSampleData = async (kandangs) => {
+        if (!supabase) return;
+        const rows = [];
+        for (const k of kandangs) {
+            let ayam = 1662 - (k.id % 10) * 2;
+            for (let m = 0; m < 3; m++) { // first 3 months
+                const daysInMonth = new Date(TAHUN_DEFAULT, m + 1, 0).getDate();
+                for (let d = 1; d <= Math.min(daysInMonth, 10); d++) { // first 10 days
+                    const umur = 93 + Math.floor(d / 7);
+                    const mati = Math.random() < 0.3 ? Math.floor(Math.random() * 3) + 1 : 0;
+                    if (mati > 0) ayam -= mati;
+                    const butir = Math.round(ayam * (0.75 + Math.random() * 0.1));
+                    const beratPerButir = 60 + Math.random() * 8;
+                    const kg = parseFloat(((butir * beratPerButir) / 1000).toFixed(2));
+                    const ransum = parseFloat((ayam * 0.115 + Math.random() * 5).toFixed(2));
+                    const tanggal = `${TAHUN_DEFAULT}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+                    rows.push({
+                        kandang_id: k.id,
+                        tanggal,
+                        butir,
+                        kg,
+                        pakan: ransum,
+                        mati,
+                        afkir: 0
+                    });
+                }
+            }
+        }
+        if (rows.length > 0) {
+            // Insert in batches
+            for (let i = 0; i < rows.length; i += 50) {
+                await supabase.from('produksi_harian').insert(rows.slice(i, i + 50));
+            }
+        }
     };
+
+    // ===== LOAD PRODUKSI DATA =====
+    const loadProduksiData = useCallback(async () => {
+        if (!supabase || !kandangList[activeKandang]) return;
+        setLoading(true);
+
+        const kandangId = kandangList[activeKandang].id;
+        const startDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-01`;
+        const endDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-${new Date(TAHUN_DEFAULT, bulan + 1, 0).getDate()}`;
+
+        const { data, error } = await supabase
+            .from('produksi_harian')
+            .select('*')
+            .eq('kandang_id', kandangId)
+            .gte('tanggal', startDate)
+            .lte('tanggal', endDate)
+            .order('tanggal');
+
+        if (!error && data) {
+            // Calculate derived fields
+            let runningAyam = 0;
+            const enriched = data.map((row, idx) => {
+                const ayam = runningAyam > 0 ? runningAyam - (row.mati || 0) : 1660;
+                runningAyam = ayam;
+                const butir = row.butir || 0;
+                const kg = parseFloat(row.kg) || 0;
+                const ransum = parseFloat(row.pakan) || 0;
+                const hd = ayam > 0 ? parseFloat(((butir / ayam) * 100).toFixed(2)) : 0;
+                const kg1000 = ayam > 0 ? parseFloat(((kg / ayam) * 1000).toFixed(2)) : 0;
+                const gButir = butir > 0 ? parseFloat(((kg * 1000) / butir).toFixed(2)) : 0;
+                const fcr = kg > 0 ? parseFloat((ransum / kg).toFixed(2)) : 0;
+                const d = new Date(row.tanggal);
+
+                return {
+                    ...row,
+                    no: idx + 1,
+                    tanggal_display: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`,
+                    nama: 'ULIL',
+                    umur: 93 + Math.floor(idx / 7),
+                    mati: row.mati || 0,
+                    ayam,
+                    butir,
+                    kg,
+                    ransum,
+                    hd, kg1000, gButir, fcr
+                };
+            });
+            setCurrentData(enriched);
+        } else {
+            setCurrentData([]);
+        }
+        setLoading(false);
+    }, [kandangList, activeKandang, bulan]);
+
+    useEffect(() => { loadKandang(); }, [loadKandang]);
+    useEffect(() => { if (kandangList.length > 0) loadProduksiData(); }, [loadProduksiData, kandangList]);
+
+    const currentKandang = kandangList[activeKandang];
 
     // Auto calculate fields
     const calculateRow = (row) => {
@@ -127,75 +161,82 @@ export default function ProduksiKandang() {
         return { hd, kg1000, gButir, fcr };
     };
 
-    const addRow = () => {
-        if (!currentKandang) return;
-        const calc = calculateRow(rowForm);
-        const newRow = {
-            id: `${currentKandang.id}-${bulan}-${Date.now()}`,
-            no: currentData.length + 1,
-            tanggal: rowForm.tanggal,
-            nama: rowForm.nama,
-            umur: parseInt(rowForm.umur) || 0,
-            mati: rowForm.mati ? parseInt(rowForm.mati) : '-',
-            ayam: parseInt(rowForm.ayam) || 0,
-            butir: parseInt(rowForm.butir) || 0,
-            kg: parseFloat(rowForm.kg) || 0,
-            ransum: parseFloat(rowForm.ransum) || 0,
-            hd: calc.hd,
-            kg1000: calc.kg1000,
-            gButir: calc.gButir,
-            fcr: calc.fcr,
-        };
-        const newData = { ...allData };
-        if (!newData[currentKandang.id]) newData[currentKandang.id] = {};
-        if (!newData[currentKandang.id][bulan]) newData[currentKandang.id][bulan] = [];
-        newData[currentKandang.id][bulan] = [...newData[currentKandang.id][bulan], newRow];
-        saveAllData(newData);
-        setRowForm({ ...emptyRow });
-        setShowAddRow(false);
+    const handleRowFormChange = (e) => {
+        const { name, value } = e.target;
+        setRowForm(prev => ({ ...prev, [name]: value }));
     };
 
-    const updateRow = () => {
-        if (!currentKandang || showEditRow === null) return;
-        const calc = calculateRow(rowForm);
-        const newData = { ...allData };
-        const updatedRow = {
-            ...newData[currentKandang.id][bulan][showEditRow],
-            tanggal: rowForm.tanggal,
-            nama: rowForm.nama,
-            umur: parseInt(rowForm.umur) || 0,
-            mati: rowForm.mati ? parseInt(rowForm.mati) : '-',
-            ayam: parseInt(rowForm.ayam) || 0,
+    // ===== ADD ROW =====
+    const addRow = async () => {
+        if (!currentKandang || !supabase) return;
+
+        // Parse tanggal from form (d/m/yyyy → yyyy-mm-dd)
+        let tanggal = rowForm.tanggal;
+        if (tanggal.includes('/')) {
+            const parts = tanggal.split('/');
+            tanggal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+
+        const { error } = await supabase.from('produksi_harian').insert({
+            kandang_id: currentKandang.id,
+            tanggal,
             butir: parseInt(rowForm.butir) || 0,
             kg: parseFloat(rowForm.kg) || 0,
-            ransum: parseFloat(rowForm.ransum) || 0,
-            hd: calc.hd,
-            kg1000: calc.kg1000,
-            gButir: calc.gButir,
-            fcr: calc.fcr,
-        };
-        newData[currentKandang.id][bulan][showEditRow] = updatedRow;
-        saveAllData(newData);
-        setRowForm({ ...emptyRow });
-        setShowEditRow(null);
+            pakan: parseFloat(rowForm.ransum) || 0,
+            mati: parseInt(rowForm.mati) || 0,
+            afkir: 0
+        });
+
+        if (!error) {
+            setRowForm({ ...emptyRow });
+            setShowAddRow(false);
+            loadProduksiData();
+        } else {
+            alert('Gagal menyimpan: ' + error.message);
+        }
     };
 
-    const deleteRow = (idx) => {
-        if (!confirm('Hapus data produksi ini?')) return;
-        const newData = { ...allData };
-        newData[currentKandang.id][bulan].splice(idx, 1);
-        // Re-number
-        newData[currentKandang.id][bulan] = newData[currentKandang.id][bulan].map((r, i) => ({ ...r, no: i + 1 }));
-        saveAllData(newData);
+    // ===== UPDATE ROW =====
+    const updateRow = async () => {
+        if (!currentKandang || showEditRow === null || !supabase) return;
+        const row = currentData[showEditRow];
+
+        let tanggal = rowForm.tanggal;
+        if (tanggal.includes('/')) {
+            const parts = tanggal.split('/');
+            tanggal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+
+        const { error } = await supabase.from('produksi_harian').update({
+            tanggal,
+            butir: parseInt(rowForm.butir) || 0,
+            kg: parseFloat(rowForm.kg) || 0,
+            pakan: parseFloat(rowForm.ransum) || 0,
+            mati: parseInt(rowForm.mati) || 0,
+        }).eq('id', row.id);
+
+        if (!error) {
+            setRowForm({ ...emptyRow });
+            setShowEditRow(null);
+            loadProduksiData();
+        }
+    };
+
+    // ===== DELETE ROW =====
+    const deleteRow = async (idx) => {
+        if (!confirm('Hapus data produksi ini?') || !supabase) return;
+        const row = currentData[idx];
+        await supabase.from('produksi_harian').delete().eq('id', row.id);
+        loadProduksiData();
     };
 
     const startEdit = (idx) => {
         const row = currentData[idx];
         setRowForm({
-            tanggal: row.tanggal,
+            tanggal: row.tanggal_display,
             nama: row.nama,
             umur: String(row.umur),
-            mati: row.mati === '-' ? '' : String(row.mati),
+            mati: row.mati === 0 ? '' : String(row.mati),
             ayam: String(row.ayam),
             butir: String(row.butir),
             kg: String(row.kg),
@@ -204,29 +245,29 @@ export default function ProduksiKandang() {
         setShowEditRow(idx);
     };
 
-    const addKandang = () => {
-        if (!namaKandangBaru.trim()) return;
-        const newId = Math.max(...kandangList.map(k => k.id), 0) + 1;
-        const newList = [...kandangList, { id: newId, nama: namaKandangBaru.trim().toUpperCase() }];
-        saveKandangList(newList);
-        // Init empty data
-        const newData = { ...allData };
-        newData[newId] = {};
-        saveAllData(newData);
-        setNamaKandangBaru('');
-        setShowAddKandang(false);
-        setActiveKandang(newList.length - 1);
+    // ===== ADD KANDANG =====
+    const addKandang = async () => {
+        if (!namaKandangBaru.trim() || !supabase) return;
+        const { data, error } = await supabase.from('kandang').insert({
+            nama: namaKandangBaru.trim().toUpperCase(),
+            is_active: true
+        }).select();
+        if (!error && data) {
+            setKandangList(prev => [...prev, ...data]);
+            setNamaKandangBaru('');
+            setShowAddKandang(false);
+            setActiveKandang(kandangList.length);
+        }
     };
 
-    const deleteKandang = (idx) => {
+    // ===== DELETE KANDANG =====
+    const deleteKandang = async (idx) => {
         if (kandangList.length <= 1) return alert('Minimal harus ada 1 kandang');
-        if (!confirm(`Hapus kandang "${kandangList[idx].nama}"?`)) return;
+        if (!confirm(`Hapus kandang "${kandangList[idx].nama}"?`) || !supabase) return;
         const kId = kandangList[idx].id;
+        await supabase.from('kandang').update({ is_active: false }).eq('id', kId);
         const newList = kandangList.filter((_, i) => i !== idx);
-        saveKandangList(newList);
-        const newData = { ...allData };
-        delete newData[kId];
-        saveAllData(newData);
+        setKandangList(newList);
         if (activeKandang >= newList.length) setActiveKandang(newList.length - 1);
     };
 
@@ -234,11 +275,10 @@ export default function ProduksiKandang() {
     const totalButir = currentData.reduce((s, r) => s + (parseInt(r.butir) || 0), 0);
     const totalKg = currentData.reduce((s, r) => s + (parseFloat(r.kg) || 0), 0);
     const avgHD = currentData.length > 0 ? (currentData.reduce((s, r) => s + (parseFloat(r.hd) || 0), 0) / currentData.length) : 0;
-    const totalMati = currentData.reduce((s, r) => s + (r.mati !== '-' ? parseInt(r.mati) || 0 : 0), 0);
+    const totalMati = currentData.reduce((s, r) => s + (r.mati || 0), 0);
 
     return (
         <div>
-            {/* Flow Bar */}
             <FlowBar activeStep={1} />
 
             <div className="page-header">
@@ -309,13 +349,9 @@ export default function ProduksiKandang() {
                             key={k.id}
                             className={`produksi-kandang-tab ${activeKandang === idx ? 'active' : ''}`}
                             onClick={() => setActiveKandang(idx)}
-                            onContextMenu={(e) => {
-                                e.preventDefault();
-                                deleteKandang(idx);
-                            }}
+                            onContextMenu={(e) => { e.preventDefault(); deleteKandang(idx); }}
                         >
-                            <Home size={14} />
-                            {k.nama}
+                            <Home size={14} /> {k.nama}
                         </button>
                     ))}
                     <button className="produksi-kandang-tab add-tab" onClick={() => setShowAddKandang(true)}>
@@ -337,24 +373,20 @@ export default function ProduksiKandang() {
                     <table className="data-table produksi-table">
                         <thead>
                             <tr>
-                                <th>No</th>
-                                <th>Tanggal</th>
-                                <th>Nama</th>
-                                <th>Umur</th>
-                                <th>Mati</th>
-                                <th>Ayam</th>
-                                <th>Butir</th>
-                                <th>KG</th>
-                                <th>Ransum</th>
-                                <th>% HD</th>
-                                <th>KG/1000</th>
-                                <th>G/Butir</th>
-                                <th>FCR</th>
-                                <th>Aksi</th>
+                                <th>No</th><th>Tanggal</th><th>Nama</th><th>Umur</th><th>Mati</th>
+                                <th>Ayam</th><th>Butir</th><th>KG</th><th>Ransum</th>
+                                <th>% HD</th><th>KG/1000</th><th>G/Butir</th><th>FCR</th><th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {currentData.length === 0 ? (
+                            {loading ? (
+                                <tr>
+                                    <td colSpan="14" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
+                                        <RefreshCw size={18} className="spin-icon" style={{ marginRight: 8 }} />
+                                        Memuat data...
+                                    </td>
+                                </tr>
+                            ) : currentData.length === 0 ? (
                                 <tr>
                                     <td colSpan="14" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
                                         Belum ada data produksi untuk bulan ini. Klik "Tambah Data" untuk memulai.
@@ -364,10 +396,10 @@ export default function ProduksiKandang() {
                                 currentData.map((row, idx) => (
                                     <tr key={row.id}>
                                         <td>{row.no}</td>
-                                        <td>{row.tanggal}</td>
+                                        <td>{row.tanggal_display}</td>
                                         <td>{row.nama}</td>
                                         <td>{row.umur}</td>
-                                        <td className={row.mati !== '-' && row.mati > 0 ? 'cell-warning' : ''}>{row.mati}</td>
+                                        <td className={row.mati > 0 ? 'cell-warning' : ''}>{row.mati || '-'}</td>
                                         <td>{formatNumber(row.ayam)}</td>
                                         <td>{formatNumber(row.butir)}</td>
                                         <td>{row.kg.toFixed ? row.kg.toFixed(2) : row.kg}</td>
@@ -394,7 +426,7 @@ export default function ProduksiKandang() {
                 </div>
             </div>
 
-            {/* Add Row Modal */}
+            {/* Add/Edit Row Modal */}
             {(showAddRow || showEditRow !== null) && (
                 <div className="modal-overlay" onClick={() => { setShowAddRow(false); setShowEditRow(null); }}>
                     <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 700 }}>

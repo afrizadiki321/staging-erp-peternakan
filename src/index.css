@@ -4148,3 +4148,230 @@ table {
   }
 }
 
+/* ================================================================
+   SETTINGS PAGE - Backup & Security
+================================================================ */
+
+/* Toggle Switch */
+.settings-toggle {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.settings-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.settings-toggle-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: var(--gray-300);
+  transition: all 0.25s ease;
+}
+
+.settings-toggle-slider::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  transition: all 0.25s ease;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.settings-toggle input:checked + .settings-toggle-slider {
+  background: var(--primary-500);
+}
+
+.settings-toggle input:checked + .settings-toggle-slider::before {
+  transform: translateX(20px);
+}
+
+/* Settings Modal */
+.settings-modal {
+  max-height: 90vh;
+}
+
+.settings-section h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--gray-800);
+}
+
+/* Backup Drop Zone */
+.backup-dropzone {
+  display: block;
+  padding: 20px;
+  border: 2px dashed var(--gray-300);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: var(--gray-50);
+}
+
+.backup-dropzone:hover {
+  border-color: var(--primary-400);
+  background: rgba(5, 150, 105, 0.04);
+}
+
+/* Progress Bar */
+.backup-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--gray-200);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.backup-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary-400), var(--primary-600));
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.backup-progress-fill.error {
+  background: linear-gradient(90deg, var(--red-400), var(--red-500));
+}
+
+/* Spin Animation */
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Password Toggle Button */
+.password-toggle-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--gray-400);
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+}
+
+.password-toggle-btn:hover {
+  color: var(--gray-600);
+}
+
+/* Password Strength */
+.password-strength {
+  width: 100%;
+  height: 4px;
+  background: var(--gray-200);
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.password-strength-bar {
+  height: 100%;
+  border-radius: 2px;
+  transition: all 0.3s ease;
+}
+
+.password-strength-bar.weak {
+  background: var(--red-500);
+}
+
+.password-strength-bar.medium {
+  background: var(--amber-500);
+}
+
+.password-strength-bar.strong {
+  background: var(--primary-500);
+}
+
+/* Auto Logout Options */
+.auto-logout-options {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.auto-logout-btn {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--gray-200);
+  background: white;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--gray-600);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.auto-logout-btn:hover {
+  border-color: var(--primary-400);
+  color: var(--primary-600);
+}
+
+.auto-logout-btn.active {
+  background: var(--primary-50);
+  border-color: var(--primary-500);
+  color: var(--primary-700);
+  font-weight: 600;
+}
+
+/* Settings Alert */
+.settings-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+
+.settings-alert.success {
+  background: var(--primary-50);
+  color: var(--primary-700);
+  border: 1px solid rgba(5, 150, 105, 0.2);
+}
+
+.settings-alert.error {
+  background: #fef2f2;
+  color: var(--red-500);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+/* Responsive for settings modal */
+@media (max-width: 640px) {
+  .settings-modal {
+    width: 95% !important;
+    max-width: none !important;
+    max-height: 92vh;
+  }
+
+  .auto-logout-options {
+    flex-direction: column;
+  }
+
+  .auto-logout-btn {
+    text-align: center;
+  }
+}

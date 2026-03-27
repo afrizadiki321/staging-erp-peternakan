@@ -1,4 +1,5 @@
 // ===== SHARED PRICE & DATA HELPERS =====
+import { supabase } from './supabaseClient';
 
 // Harga per KG (bukan per butir)
 export const DEFAULT_PRICES = { putih: 22000, krem: 20000, bs: 12000, fresh: 25000 };
@@ -19,47 +20,64 @@ export const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ag
 
 export const TAHUN_DEFAULT = 2026;
 
-// ===== DAILY PRICES =====
-// Structure: { "2026-03-23": { putih: 22000, krem: 20000, bs: 12000, fresh: 25000 }, ... }
-// Price for a date = most recent price set ON or BEFORE that date.
-// Harga dalam satuan Rupiah per KG
+// ===== DAILY PRICES (Supabase: harga_telur table) =====
 
-export function loadDailyPrices() {
-    const saved = localStorage.getItem('eggDailyPrices');
-    if (saved) return JSON.parse(saved);
+export async function loadDailyPricesAsync() {
+    if (!supabase) return { [`${TAHUN_DEFAULT}-01-01`]: { ...DEFAULT_PRICES } };
 
-    // Migrate from old fixed prices (convert from per-butir to per-KG if values seem like per-butir)
-    const oldPrices = localStorage.getItem('eggPrices');
-    if (oldPrices) {
-        const p = JSON.parse(oldPrices);
-        // Heuristic: if prices < 10000, they were per-butir, multiply by ~10 for per-KG
-        const isPerButir = Object.values(p).some(v => v < 10000);
-        const converted = isPerButir ? {
-            putih: (p.putih || 2200) * 10,
-            krem: (p.krem || 2000) * 10,
-            bs: (p.bs || 1200) * 10,
-            fresh: (p.fresh || 2500) * 10,
-        } : p;
-        const initial = { [`${TAHUN_DEFAULT}-01-01`]: converted };
-        localStorage.setItem('eggDailyPrices', JSON.stringify(initial));
-        return initial;
+    const { data, error } = await supabase.from('harga_telur').select('*').order('tanggal');
+    if (error || !data || data.length === 0) {
+        // Seed default price
+        await supabase.from('harga_telur').insert({
+            tanggal: `${TAHUN_DEFAULT}-01-01`,
+            putih: DEFAULT_PRICES.putih,
+            krem: DEFAULT_PRICES.krem,
+            bs: DEFAULT_PRICES.bs,
+            fresh: DEFAULT_PRICES.fresh,
+        });
+        return { [`${TAHUN_DEFAULT}-01-01`]: { ...DEFAULT_PRICES } };
     }
 
-    // Start with default prices (per KG)
-    const initial = { [`${TAHUN_DEFAULT}-01-01`]: { ...DEFAULT_PRICES } };
-    localStorage.setItem('eggDailyPrices', JSON.stringify(initial));
-    return initial;
+    const prices = {};
+    data.forEach(row => {
+        prices[row.tanggal] = {
+            putih: row.putih || 0,
+            krem: row.krem || 0,
+            bs: row.bs || 0,
+            fresh: row.fresh || 0,
+        };
+    });
+    return prices;
+}
+
+export async function saveDailyPriceAsync(dateStr, priceObj) {
+    if (!supabase) return;
+    await supabase.from('harga_telur').upsert({
+        tanggal: dateStr,
+        putih: parseInt(priceObj.putih) || 0,
+        krem: parseInt(priceObj.krem) || 0,
+        bs: parseInt(priceObj.bs) || 0,
+        fresh: parseInt(priceObj.fresh) || 0,
+    }, { onConflict: 'tanggal' });
+}
+
+export async function deleteDailyPriceAsync(dateStr) {
+    if (!supabase) return;
+    await supabase.from('harga_telur').delete().eq('tanggal', dateStr);
+}
+
+// Synchronous versions for backward compatibility (still used in PerTelur/KeuanganTelur for calculations)
+export function loadDailyPrices() {
+    // This is now a fallback - components should use async version
+    return { [`${TAHUN_DEFAULT}-01-01`]: { ...DEFAULT_PRICES } };
 }
 
 export function saveDailyPrices(prices) {
-    localStorage.setItem('eggDailyPrices', JSON.stringify(prices));
+    // No-op, use async version
 }
 
 /**
  * Get the effective price for a given date.
- * Finds the most recent price entry on or before the given date.
- * Falls back to DEFAULT_PRICES if no price is found.
- * Returns prices in Rp/KG
  */
 export function getPriceForDate(dailyPrices, dateStr) {
     if (dailyPrices[dateStr]) return { ...dailyPrices[dateStr] };
@@ -73,38 +91,76 @@ export function getPriceForDate(dailyPrices, dateStr) {
     return lastPrice ? { ...dailyPrices[lastPrice] } : { ...DEFAULT_PRICES };
 }
 
-/**
- * Get sorted price entries as an array [{ date, prices }]
- */
 export function getSortedPriceEntries(dailyPrices) {
     return Object.keys(dailyPrices)
-        .sort((a, b) => b.localeCompare(a)) // newest first
-        .map(date => ({
-            date,
-            ...dailyPrices[date],
-        }));
+        .sort((a, b) => b.localeCompare(a))
+        .map(date => ({ date, ...dailyPrices[date] }));
 }
 
-// ===== SHARED DATA LOADERS =====
+// ===== SHARED DATA LOADERS (Supabase) =====
 
-export function loadKandangList() {
-    const saved = localStorage.getItem('kandangList');
-    if (saved) return JSON.parse(saved);
-    const names = ['BAPAK 1', 'BAPAK 2', 'BAPAK 3', 'ZYDAN 1', 'ZYDAN 2', 'ADIBA', 'AQILLA', 'KANDANG 8', 'KANDANG 9', 'KANDANG 10', 'KANDANG 11', 'KANDANG 12'];
-    return names.map((n, i) => ({ id: i + 1, nama: n }));
+export async function loadKandangListAsync() {
+    if (!supabase) return [];
+    const { data, error } = await supabase.from('kandang').select('*').eq('is_active', true).order('id');
+    if (error || !data || data.length === 0) return [];
+    return data;
 }
 
-export function loadEggEntries() {
-    const saved = localStorage.getItem('eggEntries');
-    if (saved) return JSON.parse(saved);
-    return {};
+export async function loadEggEntriesAsync(kandangList) {
+    if (!supabase || !kandangList || kandangList.length === 0) return {};
+
+    const { data, error } = await supabase.from('egg_entries').select('*').order('tanggal');
+    if (error || !data) return {};
+
+    // Group by kandang_id and month
+    const entries = {};
+    data.forEach(row => {
+        const kId = row.kandang_id;
+        const d = new Date(row.tanggal);
+        const m = d.getMonth();
+        if (!entries[kId]) entries[kId] = {};
+        if (!entries[kId][m]) entries[kId][m] = [];
+        entries[kId][m].push({
+            id: row.id,
+            tanggal: row.tanggal,
+            putih: parseFloat(row.putih) || 0,
+            krem: parseFloat(row.krem) || 0,
+            bs: parseFloat(row.bs) || 0,
+            fresh: parseFloat(row.fresh) || 0,
+        });
+    });
+    return entries;
 }
 
-export function loadProduksiData() {
-    const saved = localStorage.getItem('produksiData');
-    if (saved) return JSON.parse(saved);
-    return {};
+export async function loadProduksiDataAsync(kandangList) {
+    if (!supabase || !kandangList || kandangList.length === 0) return {};
+
+    const { data, error } = await supabase.from('produksi_harian').select('*').order('tanggal');
+    if (error || !data) return {};
+
+    // Group by kandang_id and month
+    const produksi = {};
+    data.forEach(row => {
+        const kId = row.kandang_id;
+        const d = new Date(row.tanggal);
+        const m = d.getMonth();
+        if (!produksi[kId]) produksi[kId] = {};
+        if (!produksi[kId][m]) produksi[kId][m] = [];
+        produksi[kId][m].push({
+            id: row.id,
+            butir: row.butir || 0,
+            kg: parseFloat(row.kg) || 0,
+            mati: row.mati || 0,
+            tanggal: row.tanggal,
+        });
+    });
+    return produksi;
 }
+
+// Synchronous fallbacks
+export function loadKandangList() { return []; }
+export function loadEggEntries() { return {}; }
+export function loadProduksiData() { return {}; }
 
 // ===== DATE HELPERS =====
 
@@ -122,7 +178,6 @@ export function formatDateDisplay(dateStr) {
 /**
  * Calculate revenue for an egg entry using daily prices.
  * Entry values are in KG, prices are in Rp/KG.
- * Revenue = sum of (kg_per_type * price_per_kg)
  */
 export function calculateEntryRevenue(entry, dailyPrices) {
     const p = getPriceForDate(dailyPrices, entry.tanggal);
@@ -132,9 +187,6 @@ export function calculateEntryRevenue(entry, dailyPrices) {
         ((parseFloat(entry.fresh) || 0) * p.fresh);
 }
 
-/**
- * Format KG value for display
- */
 export function formatKg(value) {
     const num = parseFloat(value) || 0;
     return num.toFixed(1);

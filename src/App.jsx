@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout/Layout';
 import Dashboard from './pages/Dashboard';
@@ -17,6 +17,7 @@ import GuestStoreFront from './pages/Guest/GuestStoreFront';
 import ProduksiKandang from './pages/ProduksiKandang';
 import PerTelur from './pages/PerTelur';
 import KeuanganTelur from './pages/KeuanganTelur';
+import { supabase } from './lib/supabaseClient';
 
 function ProtectedRoute({ user, children }) {
     if (!user) return <Navigate to="/login" replace />;
@@ -26,14 +27,80 @@ function ProtectedRoute({ user, children }) {
 function App() {
     const [cart, setCart] = useState([]);
     const [user, setUser] = useState(null);
+    const idleTimerRef = useRef(null);
+    const autoLogoutMinutesRef = useRef(0);
 
     const handleLogin = (userData) => {
         setUser(userData);
     };
 
-    const handleLogout = () => {
+    const handleLogout = useCallback(() => {
         setUser(null);
-    };
+        if (idleTimerRef.current) {
+            clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = null;
+        }
+    }, []);
+
+    // Reset idle timer on user activity
+    const resetIdleTimer = useCallback(() => {
+        if (idleTimerRef.current) {
+            clearTimeout(idleTimerRef.current);
+        }
+        const minutes = autoLogoutMinutesRef.current;
+        if (minutes > 0) {
+            idleTimerRef.current = setTimeout(() => {
+                handleLogout();
+            }, minutes * 60 * 1000);
+        }
+    }, [handleLogout]);
+
+    // Load auto-logout setting from Supabase & set up activity listeners
+    useEffect(() => {
+        if (!user) return;
+
+        // Fetch auto_logout_minutes from Supabase
+        const loadAutoLogoutSetting = async () => {
+            if (!supabase) return;
+            try {
+                const { data } = await supabase
+                    .from('app_settings')
+                    .select('value')
+                    .eq('key', 'auto_logout_minutes')
+                    .single();
+                if (data && data.value) {
+                    autoLogoutMinutesRef.current = parseInt(data.value) || 0;
+                    resetIdleTimer();
+                }
+            } catch {
+                // Table might not exist yet
+            }
+        };
+
+        loadAutoLogoutSetting();
+
+        // Re-check setting every 30 seconds (in case user changes it in Settings)
+        const settingInterval = setInterval(loadAutoLogoutSetting, 30000);
+
+        // Activity events that reset the idle timer
+        const activityEvents = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+        const onActivity = () => resetIdleTimer();
+
+        activityEvents.forEach(event => {
+            window.addEventListener(event, onActivity, { passive: true });
+        });
+
+        return () => {
+            activityEvents.forEach(event => {
+                window.removeEventListener(event, onActivity);
+            });
+            clearInterval(settingInterval);
+            if (idleTimerRef.current) {
+                clearTimeout(idleTimerRef.current);
+            }
+        };
+    }, [user, resetIdleTimer]);
+
 
     return (
         <BrowserRouter>

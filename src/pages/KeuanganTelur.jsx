@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
     DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
-    ChevronLeft, ChevronRight, Calendar, Egg, Scale
+    ChevronLeft, ChevronRight, Calendar, Egg, Scale, RefreshCw
 } from 'lucide-react';
 import {
     AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
@@ -10,8 +10,8 @@ import {
 import { formatCurrency, formatNumber } from '../data/mockData';
 import {
     TELUR_TYPES, BULAN_LIST, BULAN_SHORT, TAHUN_DEFAULT,
-    loadDailyPrices, getPriceForDate, loadKandangList, loadEggEntries,
-    loadProduksiData, calculateEntryRevenue, formatDateDisplay, formatKg
+    getPriceForDate, calculateEntryRevenue, formatDateDisplay, formatKg,
+    loadKandangListAsync, loadDailyPricesAsync, loadEggEntriesAsync, loadProduksiDataAsync
 } from '../lib/priceHelper';
 import FlowBar from '../components/FlowBar';
 
@@ -20,18 +20,30 @@ const PIE_COLORS = ['#6b7280', '#d97706', '#ef4444', '#16a34a'];
 export default function KeuanganTelur() {
     const [bulan, setBulan] = useState(new Date().getMonth());
     const [viewMode, setViewMode] = useState('bulanan');
+    const [loading, setLoading] = useState(true);
 
-    const [kandangList, setKandangList] = useState(() => loadKandangList());
-    const [eggEntries, setEggEntries] = useState(() => loadEggEntries());
-    const [dailyPrices, setDailyPrices] = useState(() => loadDailyPrices());
-    const [produksiData, setProduksiData] = useState(() => loadProduksiData());
+    const [kandangList, setKandangList] = useState([]);
+    const [eggEntries, setEggEntries] = useState({});
+    const [dailyPrices, setDailyPrices] = useState({});
+    const [produksiData, setProduksiData] = useState({});
 
-    // Refresh data when page gains focus
-    const refreshData = useCallback(() => {
-        setKandangList(loadKandangList());
-        setEggEntries(loadEggEntries());
-        setDailyPrices(loadDailyPrices());
-        setProduksiData(loadProduksiData());
+    // Load all data from Supabase
+    const refreshData = useCallback(async () => {
+        setLoading(true);
+        const [kandangs, prices] = await Promise.all([
+            loadKandangListAsync(),
+            loadDailyPricesAsync()
+        ]);
+        setKandangList(kandangs);
+        setDailyPrices(prices);
+
+        const [eggs, produksi] = await Promise.all([
+            loadEggEntriesAsync(kandangs),
+            loadProduksiDataAsync(kandangs)
+        ]);
+        setEggEntries(eggs);
+        setProduksiData(produksi);
+        setLoading(false);
     }, []);
 
     useEffect(() => {
@@ -159,7 +171,7 @@ export default function KeuanganTelur() {
                 produksiData[k.id][bulan].forEach(row => {
                     totalButir += parseInt(row.butir) || 0;
                     totalKg += parseFloat(row.kg) || 0;
-                    totalMati += (row.mati !== '-' ? parseInt(row.mati) || 0 : 0);
+                    totalMati += (row.mati || 0);
                 });
             }
         });
@@ -175,6 +187,17 @@ export default function KeuanganTelur() {
         { name: 'BS', value: monthData.revenueByType?.bs || 0 },
         { name: 'Fresh', value: monthData.revenueByType?.fresh || 0 },
     ];
+
+    if (loading) {
+        return (
+            <div>
+                <FlowBar activeStep={3} />
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 60, color: 'var(--gray-400)' }}>
+                    <RefreshCw size={20} className="spin-icon" style={{ marginRight: 10 }} /> Memuat data keuangan...
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div>
@@ -218,18 +241,9 @@ export default function KeuanganTelur() {
                         <span className="correlation-title">Data Produksi</span>
                     </div>
                     <div className="correlation-card-body">
-                        <div className="correlation-stat">
-                            <span>Total Butir</span>
-                            <strong>{formatNumber(produksiTotals.totalButir)}</strong>
-                        </div>
-                        <div className="correlation-stat">
-                            <span>Total KG</span>
-                            <strong>{produksiTotals.totalKg.toFixed(1)}</strong>
-                        </div>
-                        <div className="correlation-stat">
-                            <span>Ayam Mati</span>
-                            <strong style={{ color: 'var(--red-500)' }}>{produksiTotals.totalMati}</strong>
-                        </div>
+                        <div className="correlation-stat"><span>Total Butir</span><strong>{formatNumber(produksiTotals.totalButir)}</strong></div>
+                        <div className="correlation-stat"><span>Total KG</span><strong>{produksiTotals.totalKg.toFixed(1)}</strong></div>
+                        <div className="correlation-stat"><span>Ayam Mati</span><strong style={{ color: 'var(--red-500)' }}>{produksiTotals.totalMati}</strong></div>
                     </div>
                 </div>
 
@@ -241,18 +255,9 @@ export default function KeuanganTelur() {
                         <span className="correlation-title">Kategori Telur</span>
                     </div>
                     <div className="correlation-card-body">
-                        <div className="correlation-stat">
-                            <span>Total Dikategorikan</span>
-                            <strong>{formatKg(totalEggsKg)} kg</strong>
-                        </div>
-                        <div className="correlation-stat">
-                            <span>Kategori</span>
-                            <strong>4 Jenis</strong>
-                        </div>
-                        <div className="correlation-stat">
-                            <span>Per Kandang</span>
-                            <strong>{kandangList.length}</strong>
-                        </div>
+                        <div className="correlation-stat"><span>Total Dikategorikan</span><strong>{formatKg(totalEggsKg)} kg</strong></div>
+                        <div className="correlation-stat"><span>Kategori</span><strong>4 Jenis</strong></div>
+                        <div className="correlation-stat"><span>Per Kandang</span><strong>{kandangList.length}</strong></div>
                     </div>
                 </div>
 
@@ -264,14 +269,8 @@ export default function KeuanganTelur() {
                         <span className="correlation-title">Keuangan</span>
                     </div>
                     <div className="correlation-card-body">
-                        <div className="correlation-stat">
-                            <span>Pendapatan</span>
-                            <strong style={{ color: 'var(--primary-600)' }}>{formatCurrency(monthData.revenue)}</strong>
-                        </div>
-                        <div className="correlation-stat">
-                            <span>Harga Dinamis</span>
-                            <strong>Per KG/Hari</strong>
-                        </div>
+                        <div className="correlation-stat"><span>Pendapatan</span><strong style={{ color: 'var(--primary-600)' }}>{formatCurrency(monthData.revenue)}</strong></div>
+                        <div className="correlation-stat"><span>Harga Dinamis</span><strong>Per KG/Hari</strong></div>
                         <div className="correlation-stat">
                             <span>Perubahan</span>
                             <strong style={{ color: revenueChange >= 0 ? 'var(--green-500, #22c55e)' : 'var(--red-500)' }}>
@@ -348,9 +347,7 @@ export default function KeuanganTelur() {
             {/* Charts Row */}
             <div className="grid-2" style={{ marginBottom: 24 }}>
                 <div className="card">
-                    <div className="card-header">
-                        <h3>📊 Tren Pendapatan Bulanan</h3>
-                    </div>
+                    <div className="card-header"><h3>📊 Tren Pendapatan Bulanan</h3></div>
                     <div className="chart-container">
                         <ResponsiveContainer width="100%" height="100%">
                             <AreaChart data={yearlyData}>
@@ -371,25 +368,12 @@ export default function KeuanganTelur() {
                 </div>
 
                 <div className="card">
-                    <div className="card-header">
-                        <h3>🥧 Komposisi Pendapatan</h3>
-                    </div>
+                    <div className="card-header"><h3>🥧 Komposisi Pendapatan</h3></div>
                     <div className="chart-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
-                                <Pie
-                                    data={pieData}
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={60}
-                                    outerRadius={100}
-                                    paddingAngle={3}
-                                    dataKey="value"
-                                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                                >
-                                    {pieData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={PIE_COLORS[index]} />
-                                    ))}
+                                <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={100} paddingAngle={3} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                                    {pieData.map((entry, index) => (<Cell key={`cell-${index}`} fill={PIE_COLORS[index]} />))}
                                 </Pie>
                                 <Tooltip formatter={(v) => formatCurrency(v)} />
                             </PieChart>
@@ -400,9 +384,7 @@ export default function KeuanganTelur() {
 
             {/* Stacked Bar Chart */}
             <div className="card" style={{ marginBottom: 24 }}>
-                <div className="card-header">
-                    <h3>📈 Pendapatan Per Kategori Telur (Tahunan)</h3>
-                </div>
+                <div className="card-header"><h3>📈 Pendapatan Per Kategori Telur (Tahunan)</h3></div>
                 <div className="chart-container" style={{ height: 350 }}>
                     <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={yearlyData}>
@@ -429,23 +411,14 @@ export default function KeuanganTelur() {
                 <table className="data-table">
                     <thead>
                         <tr>
-                            <th>Rank</th>
-                            <th>Kandang</th>
-                            <th>Putih (kg)</th>
-                            <th>Krem (kg)</th>
-                            <th>BS (kg)</th>
-                            <th>Fresh (kg)</th>
-                            <th>Total KG</th>
-                            <th>Pendapatan</th>
-                            <th>% Kontribusi</th>
+                            <th>Rank</th><th>Kandang</th><th>Putih (kg)</th><th>Krem (kg)</th>
+                            <th>BS (kg)</th><th>Fresh (kg)</th><th>Total KG</th><th>Pendapatan</th><th>% Kontribusi</th>
                         </tr>
                     </thead>
                     <tbody>
                         {perKandangRevenue.map((k, idx) => (
                             <tr key={k.id}>
-                                <td>
-                                    <span className={`keuangan-rank ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
-                                </td>
+                                <td><span className={`keuangan-rank ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span></td>
                                 <td style={{ fontWeight: 600 }}>{k.nama}</td>
                                 <td>{formatKg(k.putih)}</td>
                                 <td>{formatKg(k.krem)}</td>

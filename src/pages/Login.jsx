@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Egg, Eye, EyeOff, Lock, Mail, ArrowRight } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Login({ onLogin }) {
     const [email, setEmail] = useState('');
@@ -15,17 +16,41 @@ export default function Login({ onLogin }) {
         setError('');
         setIsLoading(true);
 
-        // Simulate authentication
-        await new Promise(r => setTimeout(r, 1200));
+        // Simulate authentication delay
+        await new Promise(r => setTimeout(r, 800));
 
-        if (email === 'admin@ayamku.com' && password === 'admin123') {
+        // Check password from Supabase if available
+        let adminPassword = 'admin123';
+        if (supabase) {
+            try {
+                const { data } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
+                if (data && data.value) {
+                    adminPassword = data.value;
+                }
+            } catch (err) {
+                // Fallback to default if table doesn't exist yet
+            }
+        }
+
+        if (email === 'admin@ayamku.com' && password === adminPassword) {
+            // Log login to security_logs
+            if (supabase) {
+                try {
+                    await supabase.from('security_logs').insert({
+                        action: 'login',
+                        detail: `Login berhasil sebagai ${email}`,
+                        user_agent: navigator.userAgent
+                    });
+                } catch (err) { /* ignore if table doesn't exist */ }
+            }
             onLogin({ name: 'Dicky Peternak', role: 'Administrator', email });
             navigate('/');
         } else {
-            setError('Email atau password salah. Coba: admin@ayamku.com / admin123');
+            setError('Email atau password salah.');
             setIsLoading(false);
         }
     };
+
 
     return (
         <div className="login-page">
