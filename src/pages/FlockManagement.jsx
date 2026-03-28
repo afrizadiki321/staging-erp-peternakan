@@ -4,46 +4,70 @@ import { supabase } from '../lib/supabaseClient';
 
 export default function FlockManagement() {
     const [showModal, setShowModal] = useState(false);
+    const [editingId, setEditingId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const [flocksData, setFlocksData] = useState([]);
+    const [kandangData, setKandangData] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // Fetch data from Supabase
-    useEffect(() => {
-        fetchFlocks();
-    }, []);
+    useEffect(() => { fetchKandang(); }, []);
 
-    async function fetchFlocks() {
+    async function fetchKandang() {
         try {
             setLoading(true);
-            if (!supabase) {
-                console.warn('Supabase not configured. Skipping data fetch.');
-                setFlocksData([]);
-                return;
-            }
+            if (!supabase) { setKandangData([]); return; }
             const { data, error } = await supabase
-                .from('flocks')
+                .from('kandang')
                 .select('*')
-                .order('created_at', { ascending: false });
-
+                .eq('is_active', true)
+                .order('id', { ascending: true });
             if (error) throw error;
-            setFlocksData(data || []);
+            setKandangData(data || []);
         } catch (error) {
-            console.error('Error fetching flocks:', error.message);
-            // Fallback to empty array or handle error appropriately
+            console.error('Error fetching kandang:', error.message);
         } finally {
             setLoading(false);
         }
     }
 
+    // Fetch produksi summary for each kandang
+    const [produksiSummary, setProduksiSummary] = useState({});
+    useEffect(() => {
+        if (kandangData.length === 0) return;
+        fetchProduksiSummary();
+    }, [kandangData]);
+
+    async function fetchProduksiSummary() {
+        if (!supabase) return;
+        const now = new Date();
+        const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+        const endOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()}`;
+
+        const { data, error } = await supabase
+            .from('produksi_harian')
+            .select('kandang_id, butir, kg, mati')
+            .gte('tanggal', startOfMonth)
+            .lte('tanggal', endOfMonth);
+
+        if (!error && data) {
+            const summary = {};
+            data.forEach(row => {
+                if (!summary[row.kandang_id]) summary[row.kandang_id] = { totalButir: 0, totalKg: 0, totalMati: 0, count: 0 };
+                summary[row.kandang_id].totalButir += row.butir || 0;
+                summary[row.kandang_id].totalKg += parseFloat(row.kg) || 0;
+                summary[row.kandang_id].totalMati += row.mati || 0;
+                summary[row.kandang_id].count++;
+            });
+            setProduksiSummary(summary);
+        }
+    }
+
     // Modal State
     const [formData, setFormData] = useState({
-        kandang: '',
+        nama: '',
         strain: 'Hy-Line Brown',
         jumlah: '',
         umur: '',
         status: 'Aktif',
-        catatan: ''
     });
 
     const handleInputChange = (e) => {
@@ -53,54 +77,78 @@ export default function FlockManagement() {
 
     const handleSubmit = async () => {
         try {
-            if (!supabase) {
-                alert('Supabase belum dikonfigurasi. Silakan atur file .env terlebih dahulu.');
-                return;
-            }
-            const { error } = await supabase
-                .from('flocks')
-                .insert([
-                    {
-                        kandang: formData.kandang,
-                        strain: formData.strain,
-                        jumlah: parseInt(formData.jumlah),
-                        umur: formData.umur + ' minggu', // Simple formatting
-                        status: formData.status,
-                        produksi: '0%', // Default initial value
-                        mortalitas: '0%' // Default initial value
-                    }
-                ]);
+            if (!supabase || !formData.nama.trim()) return;
 
-            if (error) throw error;
+            if (editingId) {
+                // Update existing
+                const { error } = await supabase.from('kandang').update({
+                    nama: formData.nama.trim().toUpperCase(),
+                    strain: formData.strain,
+                    jumlah: parseInt(formData.jumlah) || 0,
+                    umur: formData.umur ? formData.umur + ' minggu' : '',
+                    status: formData.status,
+                }).eq('id', editingId);
+                if (error) throw error;
+            } else {
+                // Insert new
+                const { error } = await supabase.from('kandang').insert({
+                    nama: formData.nama.trim().toUpperCase(),
+                    strain: formData.strain,
+                    jumlah: parseInt(formData.jumlah) || 0,
+                    umur: formData.umur ? formData.umur + ' minggu' : '',
+                    status: formData.status,
+                    is_active: true,
+                });
+                if (error) throw error;
+            }
 
             setShowModal(false);
-            setFormData({ kandang: '', strain: 'Hy-Line Brown', jumlah: '', umur: '', status: 'Aktif', catatan: '' });
-            fetchFlocks(); // Refresh data
+            setEditingId(null);
+            setFormData({ nama: '', strain: 'Hy-Line Brown', jumlah: '', umur: '', status: 'Aktif' });
+            fetchKandang();
         } catch (error) {
-            console.error('Error adding flock:', error.message);
-            alert('Gagal menambahkan data kandang');
+            console.error('Error saving kandang:', error.message);
+            alert('Gagal menyimpan data kandang: ' + error.message);
         }
+    };
+
+    const handleEdit = (k) => {
+        setEditingId(k.id);
+        setFormData({
+            nama: k.nama || '',
+            strain: k.strain || 'Hy-Line Brown',
+            jumlah: String(k.jumlah || ''),
+            umur: (k.umur || '').replace(' minggu', ''),
+            status: k.status || 'Aktif',
+        });
+        setShowModal(true);
     };
 
     const handleDelete = async (id) => {
         if (!confirm('Apakah Anda yakin ingin menghapus data ini?')) return;
-        if (!supabase) {
-            alert('Supabase belum dikonfigurasi.');
-            return;
-        }
+        if (!supabase) return;
         try {
-            const { error } = await supabase.from('flocks').delete().eq('id', id);
+            const { error } = await supabase.from('kandang').update({ is_active: false }).eq('id', id);
             if (error) throw error;
-            fetchFlocks();
+            fetchKandang();
         } catch (error) {
-            console.error('Error deleting flock:', error.message);
+            console.error('Error deleting kandang:', error.message);
         }
     };
 
-    const filtered = flocksData.filter(f =>
-        (f.kandang || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const filtered = kandangData.filter(f =>
+        (f.nama || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (f.strain || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
+
+    const totalPopulasi = kandangData.reduce((acc, curr) => acc + (parseInt(curr.jumlah) || 0), 0);
+    const activeCount = kandangData.filter(f => f.status === 'Aktif').length;
+    const totalMati = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalMati, 0);
+    const mortalitas = totalPopulasi > 0 ? ((totalMati / totalPopulasi) * 100).toFixed(2) : '0';
+    const totalButirMonth = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalButir, 0);
+    const avgProduksi = totalPopulasi > 0 && Object.keys(produksiSummary).length > 0
+        ? ((totalButirMonth / (totalPopulasi * Object.values(produksiSummary)[0]?.count || 1)) * 100).toFixed(1)
+        : '0';
 
     const getStatusBadge = (status) => {
         const map = { 'Aktif': 'badge-green', 'Pullet': 'badge-blue', 'Afkir': 'badge-red' };
@@ -115,7 +163,7 @@ export default function FlockManagement() {
                         <h2>Manajemen Ternak</h2>
                         <p>Kelola data kandang dan populasi ayam petelur.</p>
                     </div>
-                    <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+                    <button className="btn btn-primary" onClick={() => { setEditingId(null); setFormData({ nama: '', strain: 'Hy-Line Brown', jumlah: '', umur: '', status: 'Aktif' }); setShowModal(true); }}>
                         <Plus size={16} /> Tambah Kandang
                     </button>
                 </div>
@@ -126,33 +174,28 @@ export default function FlockManagement() {
                     <div className="stat-icon green"><Bird size={22} /></div>
                     <div className="stat-content">
                         <div className="stat-label">Total Populasi</div>
-                        <div className="stat-value">
-                            {flocksData.reduce((acc, curr) => acc + (parseInt(curr.jumlah) || 0), 0).toLocaleString('id-ID')}
-                        </div>
+                        <div className="stat-value">{totalPopulasi.toLocaleString('id-ID')}</div>
                     </div>
                 </div>
-                {/* Other stat cards can be updated similarly with real aggregations */}
                 <div className="stat-card blue">
                     <div className="stat-icon blue"><Bird size={22} /></div>
                     <div className="stat-content">
                         <div className="stat-label">Kandang Aktif</div>
-                        <div className="stat-value">
-                            {flocksData.filter(f => f.status === 'Aktif').length}
-                        </div>
+                        <div className="stat-value">{activeCount}</div>
                     </div>
                 </div>
                 <div className="stat-card amber">
                     <div className="stat-icon amber"><Bird size={22} /></div>
                     <div className="stat-content">
                         <div className="stat-label">Rata-rata Produksi</div>
-                        <div className="stat-value">73%</div>
+                        <div className="stat-value">{avgProduksi}%</div>
                     </div>
                 </div>
                 <div className="stat-card red">
                     <div className="stat-icon red"><Bird size={22} /></div>
                     <div className="stat-content">
-                        <div className="stat-label">Mortalitas Rata-rata</div>
-                        <div className="stat-value">1.04%</div>
+                        <div className="stat-label">Mortalitas Bulan Ini</div>
+                        <div className="stat-value">{mortalitas}%</div>
                     </div>
                 </div>
             </div>
@@ -173,76 +216,71 @@ export default function FlockManagement() {
                 </div>
 
                 {loading ? (
-                    <div style={{ padding: 20, textAlign: 'center', color: 'var(--gray-500)' }}>
-                        Memuat data...
-                    </div>
+                    <div style={{ padding: 20, textAlign: 'center', color: 'var(--gray-500)' }}>Memuat data...</div>
                 ) : filtered.length === 0 ? (
-                    <div style={{ padding: 20, textAlign: 'center', color: 'var(--gray-500)' }}>
-                        Belum ada data kandang. Silakan tambah baru.
-                    </div>
+                    <div style={{ padding: 20, textAlign: 'center', color: 'var(--gray-500)' }}>Belum ada data kandang. Silakan tambah baru.</div>
                 ) : (
                     <table className="data-table">
                         <thead>
                             <tr>
-                                <th>Kandang</th>
-                                <th>Strain</th>
-                                <th>Jumlah</th>
-                                <th>Umur</th>
-                                <th>Produksi</th>
-                                <th>Mortalitas</th>
-                                <th>Status</th>
-                                <th>Aksi</th>
+                                <th>Kandang</th><th>Strain</th><th>Jumlah</th><th>Umur</th>
+                                <th>Produksi (bln ini)</th><th>Mortalitas</th><th>Status</th><th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {filtered.map((flock) => (
-                                <tr key={flock.id}>
-                                    <td style={{ fontWeight: 600 }}>{flock.kandang}</td>
-                                    <td>{flock.strain}</td>
-                                    <td>{parseInt(flock.jumlah).toLocaleString('id-ID')}</td>
-                                    <td>{flock.umur}</td>
-                                    <td>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <div style={{
-                                                width: 60, height: 6, background: 'var(--gray-200)',
-                                                borderRadius: 3, overflow: 'hidden'
-                                            }}>
-                                                <div style={{
-                                                    width: flock.produksi, height: '100%',
-                                                    background: parseInt(flock.produksi) > 80 ? 'var(--primary-500)' : parseInt(flock.produksi) > 50 ? 'var(--amber-500)' : 'var(--red-500)',
-                                                    borderRadius: 3
-                                                }} />
+                            {filtered.map((k) => {
+                                const summary = produksiSummary[k.id] || {};
+                                const jumlah = parseInt(k.jumlah) || 0;
+                                const butir = summary.totalButir || 0;
+                                const days = summary.count || 0;
+                                const prodPct = jumlah > 0 && days > 0 ? ((butir / (jumlah * days)) * 100).toFixed(1) : '0';
+                                const matiPct = jumlah > 0 ? (((summary.totalMati || 0) / jumlah) * 100).toFixed(2) : '0';
+
+                                return (
+                                    <tr key={k.id}>
+                                        <td style={{ fontWeight: 600 }}>{k.nama}</td>
+                                        <td>{k.strain || '-'}</td>
+                                        <td>{jumlah > 0 ? jumlah.toLocaleString('id-ID') : '-'}</td>
+                                        <td>{k.umur || '-'}</td>
+                                        <td>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <div style={{ width: 60, height: 6, background: 'var(--gray-200)', borderRadius: 3, overflow: 'hidden' }}>
+                                                    <div style={{
+                                                        width: `${Math.min(parseFloat(prodPct), 100)}%`, height: '100%',
+                                                        background: parseFloat(prodPct) > 80 ? 'var(--primary-500)' : parseFloat(prodPct) > 50 ? 'var(--amber-500)' : 'var(--red-500)',
+                                                        borderRadius: 3
+                                                    }} />
+                                                </div>
+                                                <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{prodPct}%</span>
                                             </div>
-                                            <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{flock.produksi}</span>
-                                        </div>
-                                    </td>
-                                    <td>{flock.mortalitas}</td>
-                                    <td><span className={`badge ${getStatusBadge(flock.status)}`}>{flock.status}</span></td>
-                                    <td>
-                                        <div style={{ display: 'flex', gap: 4 }}>
-                                            <button className="btn btn-sm btn-secondary"><Eye size={14} /></button>
-                                            <button className="btn btn-sm btn-secondary"><Edit2 size={14} /></button>
-                                            <button className="btn btn-sm btn-secondary" style={{ color: 'var(--red-500)' }} onClick={() => handleDelete(flock.id)}><Trash2 size={14} /></button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                                        </td>
+                                        <td>{matiPct}%</td>
+                                        <td><span className={`badge ${getStatusBadge(k.status || 'Aktif')}`}>{k.status || 'Aktif'}</span></td>
+                                        <td>
+                                            <div style={{ display: 'flex', gap: 4 }}>
+                                                <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(k)}><Edit2 size={14} /></button>
+                                                <button className="btn btn-sm btn-secondary" style={{ color: 'var(--red-500)' }} onClick={() => handleDelete(k.id)}><Trash2 size={14} /></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 )}
             </div>
 
             {showModal && (
-                <div className="modal-overlay" onClick={() => setShowModal(false)}>
+                <div className="modal-overlay" onClick={() => { setShowModal(false); setEditingId(null); }}>
                     <div className="modal" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h3>Tambah Kandang Baru</h3>
-                            <button onClick={() => setShowModal(false)}><X size={20} /></button>
+                            <h3>{editingId ? 'Edit Kandang' : 'Tambah Kandang Baru'}</h3>
+                            <button onClick={() => { setShowModal(false); setEditingId(null); }}><X size={20} /></button>
                         </div>
                         <div className="modal-body">
                             <div className="form-group">
                                 <label>Nama Kandang</label>
-                                <input name="kandang" value={formData.kandang} onChange={handleInputChange} type="text" placeholder="Contoh: Kandang D1" />
+                                <input name="nama" value={formData.nama} onChange={handleInputChange} type="text" placeholder="Contoh: BAPAK 1" />
                             </div>
                             <div className="grid-2">
                                 <div className="form-group">
@@ -273,14 +311,10 @@ export default function FlockManagement() {
                                     </select>
                                 </div>
                             </div>
-                            <div className="form-group">
-                                <label>Catatan</label>
-                                <textarea name="catatan" value={formData.catatan} onChange={handleInputChange} rows={3} placeholder="Catatan tambahan..."></textarea>
-                            </div>
                         </div>
                         <div className="modal-footer">
-                            <button className="btn btn-secondary" onClick={() => setShowModal(false)}>Batal</button>
-                            <button className="btn btn-primary" onClick={handleSubmit}>Simpan</button>
+                            <button className="btn btn-secondary" onClick={() => { setShowModal(false); setEditingId(null); }}>Batal</button>
+                            <button className="btn btn-primary" onClick={handleSubmit}>{editingId ? 'Update' : 'Simpan'}</button>
                         </div>
                     </div>
                 </div>

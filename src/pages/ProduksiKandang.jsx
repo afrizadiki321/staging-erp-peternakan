@@ -26,8 +26,12 @@ export default function ProduksiKandang() {
     const [loading, setLoading] = useState(true);
 
     // Row Form
+    const getTodayStr = () => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    };
     const emptyRow = {
-        tanggal: '', nama: 'ULIL', umur: '', mati: '', ayam: '', butir: '',
+        tanggal: getTodayStr(), nama: 'ULIL', umur: '', mati: '', ayam: '', butir: '',
         kg: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
@@ -108,11 +112,12 @@ export default function ProduksiKandang() {
             .order('tanggal');
 
         if (!error && data) {
-            // Calculate derived fields
-            let runningAyam = 0;
+            // Calculate derived fields using kandang.jumlah as starting population
+            const kandangJumlah = parseInt(kandangList[activeKandang]?.jumlah) || 1660;
+            let runningAyam = kandangJumlah;
             const enriched = data.map((row, idx) => {
-                const ayam = runningAyam > 0 ? runningAyam - (row.mati || 0) : 1660;
-                runningAyam = ayam;
+                if (idx > 0) runningAyam = runningAyam - (row.mati || 0);
+                const ayam = runningAyam;
                 const butir = row.butir || 0;
                 const kg = parseFloat(row.kg) || 0;
                 const ransum = parseFloat(row.pakan) || 0;
@@ -169,13 +174,9 @@ export default function ProduksiKandang() {
     // ===== ADD ROW =====
     const addRow = async () => {
         if (!currentKandang || !supabase) return;
+        if (!rowForm.tanggal) { alert('Tanggal wajib diisi'); return; }
 
-        // Parse tanggal from form (d/m/yyyy → yyyy-mm-dd)
-        let tanggal = rowForm.tanggal;
-        if (tanggal.includes('/')) {
-            const parts = tanggal.split('/');
-            tanggal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-        }
+        const tanggal = rowForm.tanggal; // Already yyyy-mm-dd from date input
 
         const { error } = await supabase.from('produksi_harian').insert({
             kandang_id: currentKandang.id,
@@ -201,14 +202,8 @@ export default function ProduksiKandang() {
         if (!currentKandang || showEditRow === null || !supabase) return;
         const row = currentData[showEditRow];
 
-        let tanggal = rowForm.tanggal;
-        if (tanggal.includes('/')) {
-            const parts = tanggal.split('/');
-            tanggal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-        }
-
         const { error } = await supabase.from('produksi_harian').update({
-            tanggal,
+            tanggal: rowForm.tanggal,
             butir: parseInt(rowForm.butir) || 0,
             kg: parseFloat(rowForm.kg) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
@@ -233,7 +228,7 @@ export default function ProduksiKandang() {
     const startEdit = (idx) => {
         const row = currentData[idx];
         setRowForm({
-            tanggal: row.tanggal_display,
+            tanggal: row.tanggal, // yyyy-mm-dd format for date input
             nama: row.nama,
             umur: String(row.umur),
             mati: row.mati === 0 ? '' : String(row.mati),
@@ -438,7 +433,7 @@ export default function ProduksiKandang() {
                             <div className="grid-2">
                                 <div className="form-group">
                                     <label>Tanggal</label>
-                                    <input name="tanggal" value={rowForm.tanggal} onChange={handleRowFormChange} type="text" placeholder="1/1/2026" />
+                                    <input name="tanggal" value={rowForm.tanggal} onChange={handleRowFormChange} type="date" />
                                 </div>
                                 <div className="form-group">
                                     <label>Nama</label>
