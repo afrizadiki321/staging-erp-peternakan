@@ -693,6 +693,8 @@ table {
 .badge-blue { background: #eff6ff; color: var(--blue-500); }
 .badge-purple { background: #f5f3ff; color: var(--purple-500); }
 .badge-gray { background: var(--gray-100); color: var(--gray-600); }
+.badge-orange { background: #fff7ed; color: #ea580c; }
+.badge-gold { background: #fefce8; color: #a16207; }
 
 /* ===== TABS ===== */
 .tabs {

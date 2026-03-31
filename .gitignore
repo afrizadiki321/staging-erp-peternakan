@@ -41,3 +41,4 @@ supabase/migrations/*.sql
 
 # Supabase keys
 supabase/.env
+supabase_users.sql

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History } from 'lucide-react';
+import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History, Edit2, Plus, Phone, Mail, UserCheck, UserX } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 
 // All Supabase tables to backup
@@ -9,11 +9,26 @@ const BACKUP_TABLES = [
     'inventory_items', 'inventory_transactions',
     'purchase_orders', 'purchase_items',
     'sales_orders', 'sales_items',
-    'app_settings', 'backup_logs', 'security_logs'
+    'app_settings', 'backup_logs', 'security_logs', 'users'
 ];
 
+const AVAILABLE_ROLES = [
+    'Administrator', 'Operator', 'Kasir', 'Petugas Kandang',
+    'Manajer', 'Supervisor', 'Pemilik'
+];
+
+const ROLE_COLORS = {
+    'Administrator': 'badge-purple',
+    'Operator': 'badge-blue',
+    'Kasir': 'badge-green',
+    'Petugas Kandang': 'badge-orange',
+    'Manajer': 'badge-purple',
+    'Supervisor': 'badge-blue',
+    'Pemilik': 'badge-gold',
+};
+
 export default function Settings() {
-    const [activeModal, setActiveModal] = useState(null); // 'backup' | 'security' | null
+    const [activeModal, setActiveModal] = useState(null); // 'backup' | 'security' | 'user' | null
     const [farmProfile, setFarmProfile] = useState({
         farm_name: 'Peternakan Ayam Sejahtera',
         farm_address: 'Jl. Peternakan No. 45, Desa Sukamaju, Kec. Ciamis, Jawa Barat 46211',
@@ -52,9 +67,21 @@ export default function Settings() {
         pembayaran: true
     });
 
+    // User management state
+    const [usersList, setUsersList] = useState([]);
+    const [loadingUsers, setLoadingUsers] = useState(false);
+    const [savingUser, setSavingUser] = useState(false);
+    const [deletingUserId, setDeletingUserId] = useState(null);
+    const [editingUser, setEditingUser] = useState(null); // null = add mode, object = edit mode
+    const [userForm, setUserForm] = useState({ name: '', email: '', role: 'Operator', phone: '', is_active: true });
+    const [userFormError, setUserFormError] = useState('');
+    const [userSaveSuccess, setUserSaveSuccess] = useState(false);
+    const [confirmDeleteUser, setConfirmDeleteUser] = useState(null);
+
     // Load settings from Supabase
     useEffect(() => {
         loadSettings();
+        loadUsers();
     }, []);
 
     const loadSettings = async () => {
@@ -117,6 +144,105 @@ export default function Settings() {
                 { onConflict: 'key' }
             );
         }
+    };
+
+    // ============ USER MANAGEMENT FUNCTIONS ============
+
+    const loadUsers = async () => {
+        if (!supabase) return;
+        setLoadingUsers(true);
+        try {
+            const { data, error } = await supabase
+                .from('users')
+                .select('*')
+                .order('created_at', { ascending: true });
+            if (error) throw error;
+            if (data) setUsersList(data);
+        } catch (err) {
+            console.error('Failed to load users:', err);
+        }
+        setLoadingUsers(false);
+    };
+
+    const openUserModal = (user = null) => {
+        setEditingUser(user);
+        setUserForm(user ? {
+            name: user.name || '',
+            email: user.email || '',
+            role: user.role || 'Operator',
+            phone: user.phone || '',
+            is_active: user.is_active !== false
+        } : { name: '', email: '', role: 'Operator', phone: '', is_active: true });
+        setUserFormError('');
+        setUserSaveSuccess(false);
+        setActiveModal('user');
+    };
+
+    const saveUser = async () => {
+        setUserFormError('');
+
+        if (!userForm.name.trim()) {
+            setUserFormError('Nama harus diisi');
+            return;
+        }
+
+        setSavingUser(true);
+        try {
+            if (!supabase) throw new Error('Supabase not connected');
+
+            const payload = {
+                name: userForm.name.trim(),
+                email: userForm.email.trim() || null,
+                role: userForm.role,
+                phone: userForm.phone.trim() || null,
+                is_active: userForm.is_active
+            };
+
+            if (editingUser) {
+                // UPDATE
+                const { error } = await supabase
+                    .from('users')
+                    .update(payload)
+                    .eq('id', editingUser.id);
+                if (error) throw error;
+            } else {
+                // INSERT
+                const { error } = await supabase
+                    .from('users')
+                    .insert(payload);
+                if (error) throw error;
+            }
+
+            setUserSaveSuccess(true);
+            await loadUsers();
+            setTimeout(() => {
+                setActiveModal(null);
+                setUserSaveSuccess(false);
+            }, 800);
+
+        } catch (err) {
+            setUserFormError(`Gagal menyimpan: ${err.message}`);
+        }
+        setSavingUser(false);
+    };
+
+    const deleteUser = async (userId) => {
+        setDeletingUserId(userId);
+        try {
+            if (!supabase) throw new Error('Supabase not connected');
+            const { error } = await supabase.from('users').delete().eq('id', userId);
+            if (error) throw error;
+            await loadUsers();
+            setConfirmDeleteUser(null);
+        } catch (err) {
+            console.error('Failed to delete user:', err);
+        }
+        setDeletingUserId(null);
+    };
+
+    const getInitials = (name) => {
+        if (!name) return '??';
+        return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
     };
 
     // ============ BACKUP FUNCTIONS ============
@@ -451,34 +577,110 @@ export default function Settings() {
 
                 {/* ===== MANAJEMEN PENGGUNA ===== */}
                 <div className="card">
-                    <div className="card-header">
+                    <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <Users size={18} /> Manajemen Pengguna
+                            <span className="badge badge-blue" style={{ fontSize: '0.72rem' }}>
+                                {usersList.filter(u => u.is_active !== false).length} aktif
+                            </span>
                         </h3>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        {[
-                            { name: 'Dicky Peternak', role: 'Administrator', email: 'dicky@ayamsejahtera.co.id', initials: 'AP' },
-                            { name: 'Budi Hartono', role: 'Operator', email: 'budi@ayamsejahtera.co.id', initials: 'BH' },
-                            { name: 'Siti Rahayu', role: 'Kasir', email: 'siti@ayamsejahtera.co.id', initials: 'SR' },
-                            { name: 'Dedi Supriadi', role: 'Petugas Kandang', email: 'dedi@ayamsejahtera.co.id', initials: 'DS' },
-                        ].map((user, i) => (
-                            <div key={i} style={{
-                                display: 'flex', alignItems: 'center', gap: 14,
-                                padding: '12px 16px', borderRadius: 'var(--radius-sm)',
-                                border: '1px solid var(--gray-200)', transition: 'all var(--transition-fast)'
-                            }}>
-                                <div className="user-avatar">{user.initials}</div>
-                                <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{user.name}</div>
-                                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{user.email}</div>
-                                </div>
-                                <span className={`badge ${user.role === 'Administrator' ? 'badge-purple' : 'badge-blue'}`}>{user.role}</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {loadingUsers ? (
+                            <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                                <RefreshCw size={18} className="spin-icon" style={{ marginBottom: 8 }} />
+                                <div>Memuat data pengguna...</div>
                             </div>
-                        ))}
+                        ) : usersList.length === 0 ? (
+                            <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                                <Users size={24} style={{ marginBottom: 8, opacity: 0.4 }} />
+                                <div>Belum ada pengguna terdaftar</div>
+                            </div>
+                        ) : (
+                            usersList.map((user) => (
+                                <div key={user.id} style={{
+                                    display: 'flex', alignItems: 'center', gap: 14,
+                                    padding: '12px 16px', borderRadius: 'var(--radius-sm)',
+                                    border: '1px solid var(--gray-200)', transition: 'all var(--transition-fast)',
+                                    opacity: user.is_active === false ? 0.5 : 1,
+                                    position: 'relative'
+                                }}>
+                                    <div className="user-avatar" style={{
+                                        background: user.is_active === false ? 'var(--gray-300)' : undefined
+                                    }}>{getInitials(user.name)}</div>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            {user.name}
+                                            {user.is_active === false && (
+                                                <span style={{ fontSize: '0.7rem', color: 'var(--gray-400)', fontWeight: 400 }}>(nonaktif)</span>
+                                            )}
+                                        </div>
+                                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            {user.email && <><Mail size={11} /> {user.email}</>}
+                                            {user.email && user.phone && <span style={{ color: 'var(--gray-300)' }}>•</span>}
+                                            {user.phone && <><Phone size={11} /> {user.phone}</>}
+                                        </div>
+                                    </div>
+                                    <span className={`badge ${ROLE_COLORS[user.role] || 'badge-blue'}`}>{user.role}</span>
+                                    <div style={{ display: 'flex', gap: 4 }}>
+                                        <button onClick={() => openUserModal(user)}
+                                            title="Edit pengguna"
+                                            style={{
+                                                background: 'none', border: 'none', cursor: 'pointer',
+                                                color: 'var(--gray-400)', padding: 4, borderRadius: 4,
+                                                display: 'flex', alignItems: 'center',
+                                                transition: 'color 0.15s'
+                                            }}
+                                            onMouseEnter={e => e.currentTarget.style.color = 'var(--primary-600)'}
+                                            onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
+                                            <Edit2 size={15} />
+                                        </button>
+                                        {confirmDeleteUser === user.id ? (
+                                            <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                                                <button onClick={() => deleteUser(user.id)}
+                                                    disabled={deletingUserId === user.id}
+                                                    title="Konfirmasi hapus"
+                                                    style={{
+                                                        background: 'var(--red-50, #fef2f2)', border: '1px solid var(--red-200, #fecaca)',
+                                                        cursor: 'pointer', color: 'var(--red-500, #ef4444)', padding: '2px 6px',
+                                                        borderRadius: 4, fontSize: '0.7rem', fontWeight: 600,
+                                                        display: 'flex', alignItems: 'center', gap: 3
+                                                    }}>
+                                                    {deletingUserId === user.id ? <RefreshCw size={11} className="spin-icon" /> : <Check size={11} />}
+                                                    Ya
+                                                </button>
+                                                <button onClick={() => setConfirmDeleteUser(null)}
+                                                    style={{
+                                                        background: 'var(--gray-50)', border: '1px solid var(--gray-200)',
+                                                        cursor: 'pointer', color: 'var(--gray-500)', padding: '2px 6px',
+                                                        borderRadius: 4, fontSize: '0.7rem', fontWeight: 600,
+                                                        display: 'flex', alignItems: 'center'
+                                                    }}>
+                                                    Batal
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button onClick={() => setConfirmDeleteUser(user.id)}
+                                                title="Hapus pengguna"
+                                                style={{
+                                                    background: 'none', border: 'none', cursor: 'pointer',
+                                                    color: 'var(--gray-400)', padding: 4, borderRadius: 4,
+                                                    display: 'flex', alignItems: 'center',
+                                                    transition: 'color 0.15s'
+                                                }}
+                                                onMouseEnter={e => e.currentTarget.style.color = 'var(--red-500, #ef4444)'}
+                                                onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
+                                                <Trash2 size={15} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        )}
                     </div>
-                    <button className="btn btn-secondary" style={{ marginTop: 16, width: '100%', justifyContent: 'center' }}>
-                        <Users size={16} /> Tambah Pengguna
+                    <button className="btn btn-primary" style={{ marginTop: 16, width: '100%', justifyContent: 'center' }}
+                        onClick={() => openUserModal(null)}>
+                        <Plus size={16} /> Tambah Pengguna
                     </button>
                 </div>
 
@@ -527,6 +729,7 @@ export default function Settings() {
                         {[
                             { label: 'Versi Aplikasi', value: 'v2.1.0' },
                             { label: 'Database', value: 'Supabase (PostgreSQL)' },
+                            { label: 'Total Pengguna', value: `${usersList.filter(u => u.is_active !== false).length} aktif / ${usersList.length} total` },
                             { label: 'Terakhir Backup', value: backupLogs[0] ? formatDate(backupLogs[0].created_at) : 'Belum pernah' },
                             { label: 'Total Tabel', value: `${BACKUP_TABLES.length} tabel` },
                             { label: 'Lisensi', value: 'Enterprise (aktif s/d 2027)' },
@@ -855,6 +1058,141 @@ export default function Settings() {
                                     </div>
                                 </>
                             )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* MODAL: TAMBAH / EDIT PENGGUNA                                 */}
+            {/* ============================================================ */}
+            {activeModal === 'user' && (
+                <div className="modal-overlay" onClick={() => !savingUser && setActiveModal(null)}>
+                    <div className="modal settings-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+                        <div className="modal-header">
+                            <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                {editingUser ? <Edit2 size={20} /> : <Plus size={20} />}
+                                {editingUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}
+                            </h3>
+                            {!savingUser && (
+                                <button onClick={() => setActiveModal(null)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-400)' }}>
+                                    <X size={20} />
+                                </button>
+                            )}
+                        </div>
+                        <div className="modal-body">
+                            {/* Success message */}
+                            {userSaveSuccess && (
+                                <div className="settings-alert success" style={{ marginBottom: 16 }}>
+                                    <Check size={16} />
+                                    {editingUser ? 'Pengguna berhasil diperbarui!' : 'Pengguna berhasil ditambahkan!'}
+                                </div>
+                            )}
+
+                            {/* Error message */}
+                            {userFormError && (
+                                <div className="settings-alert error" style={{ marginBottom: 16 }}>
+                                    <AlertTriangle size={16} />
+                                    {userFormError}
+                                </div>
+                            )}
+
+                            {/* Preview Avatar */}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
+                                <div className="user-avatar" style={{ width: 48, height: 48, fontSize: '1rem' }}>
+                                    {getInitials(userForm.name || '?')}
+                                </div>
+                                <div>
+                                    <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>
+                                        {userForm.name || 'Nama Pengguna'}
+                                    </div>
+                                    <span className={`badge ${ROLE_COLORS[userForm.role] || 'badge-blue'}`}
+                                        style={{ fontSize: '0.72rem' }}>
+                                        {userForm.role}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Nama Lengkap <span style={{ color: 'var(--red-500, #ef4444)' }}>*</span></label>
+                                <input type="text" value={userForm.name}
+                                    placeholder="Masukkan nama lengkap"
+                                    onChange={e => setUserForm(p => ({ ...p, name: e.target.value }))} />
+                            </div>
+
+                            <div className="grid-2">
+                                <div className="form-group">
+                                    <label>Email</label>
+                                    <input type="email" value={userForm.email}
+                                        placeholder="email@contoh.com"
+                                        onChange={e => setUserForm(p => ({ ...p, email: e.target.value }))} />
+                                </div>
+                                <div className="form-group">
+                                    <label>Telepon</label>
+                                    <input type="text" value={userForm.phone}
+                                        placeholder="0812-xxxx-xxxx"
+                                        onChange={e => setUserForm(p => ({ ...p, phone: e.target.value }))} />
+                                </div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Role / Jabatan</label>
+                                <select value={userForm.role}
+                                    onChange={e => setUserForm(p => ({ ...p, role: e.target.value }))}
+                                    style={{
+                                        width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)',
+                                        border: '1px solid var(--gray-200)', fontSize: '0.88rem',
+                                        background: 'var(--bg-primary)', color: 'var(--text-primary)',
+                                        cursor: 'pointer'
+                                    }}>
+                                    {AVAILABLE_ROLES.map(role => (
+                                        <option key={role} value={role}>{role}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* Status toggle (only for edit) */}
+                            {editingUser && (
+                                <div style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    padding: '14px 16px', borderRadius: 'var(--radius-sm)',
+                                    border: '1px solid var(--gray-200)', marginTop: 4
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                        {userForm.is_active ?
+                                            <UserCheck size={18} style={{ color: 'var(--primary-600)' }} /> :
+                                            <UserX size={18} style={{ color: 'var(--gray-400)' }} />
+                                        }
+                                        <div>
+                                            <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>Status Pengguna</div>
+                                            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                                                {userForm.is_active ? 'Pengguna aktif' : 'Pengguna nonaktif'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <label className="settings-toggle">
+                                        <input type="checkbox" checked={userForm.is_active}
+                                            onChange={() => setUserForm(p => ({ ...p, is_active: !p.is_active }))} />
+                                        <span className="settings-toggle-slider"></span>
+                                    </label>
+                                </div>
+                            )}
+
+                            <button className="btn btn-primary"
+                                style={{ width: '100%', justifyContent: 'center', marginTop: 16 }}
+                                onClick={saveUser}
+                                disabled={savingUser || userSaveSuccess}>
+                                {userSaveSuccess ? (
+                                    <><Check size={16} /> Berhasil!</>
+                                ) : savingUser ? (
+                                    <><RefreshCw size={16} className="spin-icon" /> Menyimpan...</>
+                                ) : editingUser ? (
+                                    <><Check size={16} /> Simpan Perubahan</>
+                                ) : (
+                                    <><Plus size={16} /> Tambah Pengguna</>
+                                )}
+                            </button>
                         </div>
                     </div>
                 </div>
