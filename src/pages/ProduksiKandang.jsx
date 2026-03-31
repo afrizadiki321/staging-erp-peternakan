@@ -31,7 +31,7 @@ export default function ProduksiKandang() {
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     };
     const emptyRow = {
-        tanggal: getTodayStr(), nama: 'ULIL', umur: '', mati: '', ayam: '', butir: '',
+        tanggal: getTodayStr(), umur: '', mati: '', ayam: '', butir: '',
         kg: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
@@ -131,7 +131,7 @@ export default function ProduksiKandang() {
                     ...row,
                     no: idx + 1,
                     tanggal_display: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`,
-                    nama: 'ULIL',
+                    nama: kandangList[activeKandang]?.nama || '-',
                     umur: 93 + Math.floor(idx / 7),
                     mati: row.mati || 0,
                     ayam,
@@ -436,8 +436,8 @@ export default function ProduksiKandang() {
                                     <input name="tanggal" value={rowForm.tanggal} onChange={handleRowFormChange} type="date" />
                                 </div>
                                 <div className="form-group">
-                                    <label>Nama</label>
-                                    <input name="nama" value={rowForm.nama} onChange={handleRowFormChange} type="text" />
+                                    <label>Kandang</label>
+                                    <input value={currentKandang?.nama || '-'} type="text" disabled style={{ background: 'var(--gray-100)', cursor: 'not-allowed' }} />
                                 </div>
                             </div>
                             <div className="grid-3">
