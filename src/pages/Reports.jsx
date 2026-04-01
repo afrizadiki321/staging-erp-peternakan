@@ -125,6 +125,52 @@ export default function Reports() {
         );
     }
 
+    // ===== EXPORT CSV =====
+    const exportCSV = () => {
+        let csvContent = '';
+        let filename = '';
+
+        if (activeReport === 'produksi') {
+            filename = 'laporan_produksi.csv';
+            csvContent = 'Bulan,Total Produksi (butir)\n';
+            productionByMonth.forEach(r => {
+                csvContent += `${r.bulan},${r.produksi}\n`;
+            });
+            csvContent += `\nTotal,${totalProduksi}\n`;
+            csvContent += `Rata-rata/Bulan,${avgProduksi}\n`;
+        } else if (activeReport === 'keuangan') {
+            filename = 'laporan_keuangan.csv';
+            csvContent = 'Bulan,Pendapatan,Pengeluaran,Laba,Margin (%)\n';
+            revenueByMonth.forEach(r => {
+                const laba = r.pendapatan - r.pengeluaran;
+                const margin = r.pendapatan > 0 ? ((laba / r.pendapatan) * 100).toFixed(1) : '0.0';
+                csvContent += `${r.bulan},${r.pendapatan},${r.pengeluaran},${laba},${margin}\n`;
+            });
+            const totP = revenueByMonth.reduce((a, r) => a + r.pendapatan, 0);
+            const totE = revenueByMonth.reduce((a, r) => a + r.pengeluaran, 0);
+            csvContent += `\nTotal,${totP},${totE},${totP - totE}\n`;
+        } else {
+            filename = 'laporan_per_kandang.csv';
+            csvContent = 'Kandang,Strain,Populasi,Produksi (%),Mortalitas\n';
+            flocksData.forEach(f => {
+                csvContent += `${f.kandang},${f.strain},${f.jumlah},${f.produksi},${f.mortalitas}\n`;
+            });
+        }
+
+        // BOM for Excel compatibility with Indonesian characters
+        const BOM = '\uFEFF';
+        const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(link.href);
+    };
+
+    const exportPrint = () => {
+        window.print();
+    };
+
     return (
         <div>
             <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { animation: spin 1s linear infinite; }`}</style>
@@ -137,7 +183,8 @@ export default function Reports() {
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button className="btn btn-secondary" onClick={fetchAllData}><RefreshCw size={16} /> Refresh</button>
-                        <button className="btn btn-primary"><FileDown size={16} /> Export PDF</button>
+                        <button className="btn btn-secondary" onClick={exportPrint}><FileDown size={16} /> Print</button>
+                        <button className="btn btn-primary" onClick={exportCSV}><FileDown size={16} /> Export CSV</button>
                     </div>
                 </div>
             </div>
@@ -147,6 +194,7 @@ export default function Reports() {
                 <button className={`tab-btn ${activeReport === 'keuangan' ? 'active' : ''}`} onClick={() => setActiveReport('keuangan')}>💰 Keuangan</button>
                 <button className={`tab-btn ${activeReport === 'kandang' ? 'active' : ''}`} onClick={() => setActiveReport('kandang')}>🏠 Per Kandang</button>
             </div>
+
 
             {activeReport === 'produksi' && (
                 <div>

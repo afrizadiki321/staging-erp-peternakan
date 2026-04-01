@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     Bird, Egg, TrendingUp, Wheat, Activity, AlertTriangle,
     ArrowUpRight, ArrowDownRight, ShoppingCart, Plus, Loader, RefreshCw
@@ -21,6 +22,7 @@ function formatDateShort(dateStr) {
 }
 
 export default function Dashboard() {
+    const navigate = useNavigate();
     const [chartType, setChartType] = useState('produksi');
     const [loading, setLoading] = useState(true);
 
@@ -215,7 +217,7 @@ export default function Dashboard() {
                         <button className="btn btn-secondary" onClick={fetchAllData}>
                             <RefreshCw size={15} /> Refresh
                         </button>
-                        <button className="btn btn-primary">
+                        <button className="btn btn-primary" onClick={() => navigate('/produksi')}>
                             <Plus size={16} /> Catat Produksi
                         </button>
                     </div>
@@ -347,10 +349,10 @@ export default function Dashboard() {
                     <h3>🛒 Quick Actions</h3>
                 </div>
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                    <button className="btn btn-primary"><Egg size={16} /> Catat Produksi Telur</button>
-                    <button className="btn btn-secondary"><ShoppingCart size={16} /> Buat Penjualan</button>
-                    <button className="btn btn-secondary"><Wheat size={16} /> Input Pakan Masuk</button>
-                    <button className="btn btn-secondary"><Bird size={16} /> Update Data Ternak</button>
+                    <button className="btn btn-primary" onClick={() => navigate('/produksi')}><Egg size={16} /> Catat Produksi Telur</button>
+                    <button className="btn btn-secondary" onClick={() => navigate('/penjualan')}><ShoppingCart size={16} /> Buat Penjualan</button>
+                    <button className="btn btn-secondary" onClick={() => navigate('/inventori')}><Wheat size={16} /> Input Pakan Masuk</button>
+                    <button className="btn btn-secondary" onClick={() => navigate('/ternak')}><Bird size={16} /> Update Data Ternak</button>
                 </div>
             </div>
         </div>

@@ -150,6 +150,10 @@ export async function loadProduksiDataAsync(kandangList) {
             id: row.id,
             butir: row.butir || 0,
             kg: parseFloat(row.kg) || 0,
+            kg_putih: parseFloat(row.kg_putih) || 0,
+            kg_krem: parseFloat(row.kg_krem) || 0,
+            kg_bs: parseFloat(row.kg_bs) || 0,
+            kg_fresh: parseFloat(row.kg_fresh) || 0,
             mati: row.mati || 0,
             tanggal: row.tanggal,
         });
