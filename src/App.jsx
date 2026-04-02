@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout/Layout';
 import Dashboard from './pages/Dashboard';
 import FlockManagement from './pages/FlockManagement';
-import Inventory from './pages/Inventory';
 import Sales from './pages/Sales';
 import Purchases from './pages/Purchases';
 import Finance from './pages/Finance';
@@ -17,6 +16,8 @@ import GuestStoreFront from './pages/Guest/GuestStoreFront';
 import ProduksiKandang from './pages/ProduksiKandang';
 import PerTelur from './pages/PerTelur';
 import KeuanganTelur from './pages/KeuanganTelur';
+import Pengeluaran from './pages/Pengeluaran';
+import StockTelur from './pages/StockTelur';
 import { supabase } from './lib/supabaseClient';
 
 function ProtectedRoute({ user, children }) {
@@ -122,9 +123,10 @@ function App() {
                     <Route path="produksi" element={<ProduksiKandang />} />
                     <Route path="per-telur" element={<PerTelur />} />
                     <Route path="keuangan-telur" element={<KeuanganTelur />} />
-                    <Route path="inventori" element={<Inventory />} />
+                    <Route path="stock-telur" element={<StockTelur />} />
                     <Route path="penjualan" element={<Sales />} />
                     <Route path="pembelian" element={<Purchases />} />
+                    <Route path="pengeluaran" element={<Pengeluaran />} />
                     <Route path="keuangan" element={<Finance />} />
                     <Route path="laporan" element={<Reports />} />
                     <Route path="pengaturan" element={<Settings />} />

@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    Bird, Egg, TrendingUp, Wheat, Activity, AlertTriangle,
-    ArrowUpRight, ArrowDownRight, ShoppingCart, Plus, Loader, RefreshCw
+    Bird, Egg, TrendingUp, TrendingDown, Activity, AlertTriangle,
+    ArrowUpRight, ArrowDownRight, ShoppingCart, Plus, Loader, RefreshCw, Package
 } from 'lucide-react';
 import {
     LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -28,34 +28,34 @@ export default function Dashboard() {
 
     // Dynamic data
     const [flocksData, setFlocksData] = useState([]);
-    const [inventoryData, setInventoryData] = useState([]);
     const [produksiData, setProduksiData] = useState([]);
     const [ransumData, setRansumData] = useState([]);
     const [jualBeliData, setJualBeliData] = useState([]);
     const [salesData, setSalesData] = useState([]);
     const [purchasesData, setPurchasesData] = useState([]);
+    const [pengeluaranLain, setPengeluaranLain] = useState([]);
 
     const fetchAllData = useCallback(async () => {
         if (!supabase) { setLoading(false); return; }
         try {
             setLoading(true);
-            const [flocksRes, invRes, prodRes, ransumRes, jbRes, salesRes, purchasesRes] = await Promise.all([
+            const [flocksRes, prodRes, ransumRes, jbRes, salesRes, purchasesRes, pengeluaranRes] = await Promise.all([
                 supabase.from('flocks').select('*'),
-                supabase.from('inventory_items').select('*'),
                 supabase.from('produksi_harian').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
                 supabase.from('sales_orders').select('*').order('tanggal', { ascending: false }).limit(10),
                 supabase.from('purchase_orders').select('*').order('tanggal', { ascending: false }).limit(10),
+                supabase.from('pengeluaran').select('*').order('tanggal', { ascending: false }),
             ]);
 
             setFlocksData(flocksRes.data || []);
-            setInventoryData(invRes.data || []);
             setProduksiData(prodRes.data || []);
             setRansumData(ransumRes.data || []);
             setJualBeliData(jbRes.data || []);
             setSalesData(salesRes.data || []);
             setPurchasesData(purchasesRes.data || []);
+            setPengeluaranLain(pengeluaranRes.data || []);
         } catch (err) {
             console.error('Error fetching dashboard:', err.message);
         } finally {
@@ -79,18 +79,40 @@ export default function Dashboard() {
             salesData.reduce((a, s) => a + (s.total || 0), 0);
     }, [jualBeliData, salesData]);
 
-    const totalStokPakan = useMemo(() => {
-        return inventoryData.filter(i => i.kategori === 'pakan').reduce((a, i) => a + (parseFloat(i.stok) || 0), 0);
-    }, [inventoryData]);
+    const combinedRansumData = useMemo(() => {
+        const map = {};
+        produksiData.forEach(r => {
+            const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
+            const kid = r.kandang_id;
+            if (!t) return;
+            const key = kid ? `${kid}_${t}` : `all_${t}`;
+            if (!map[key]) map[key] = { id: key, tanggal: t, kandang_id: kid, pakan_kg: 0, harga: 0 };
+            map[key].pakan_kg += (parseFloat(r.pakan) || 0);
+        });
+        ransumData.forEach(r => {
+            const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
+            const kid = r.kandang_id;
+            if (!t) return;
+            const key = kid ? `${kid}_${t}` : `all_${t}`;
+            if (!map[key]) map[key] = { id: key, tanggal: t, kandang_id: kid, pakan_kg: 0, harga: 0 };
+            map[key].harga = (r.harga || 0);
+        });
+        return Object.values(map).filter(r => r.pakan_kg > 0 || r.harga > 0);
+    }, [produksiData, ransumData]);
+
+    const totalPengeluaran = useMemo(() => {
+        const pTotal = pengeluaranLain.reduce((a, p) => a + ((p.jumlah || 1) * (p.biaya || p.nominal || 0)), 0);
+        const rTotal = combinedRansumData.reduce((a, r) => a + (r.pakan_kg * r.harga), 0);
+        const puTotal = purchasesData.reduce((a, p) => a + (p.total || 0), 0);
+        return pTotal + rTotal + puTotal;
+    }, [pengeluaranLain, combinedRansumData, purchasesData]);
+
+    const pendapatanBersih = totalPendapatan - totalPengeluaran;
 
     const mortalitas = useMemo(() => {
         const vals = flocksData.map(f => parseFloat(f.mortalitas) || 0).filter(v => v > 0);
         return vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '0';
     }, [flocksData]);
-
-    const lowStockCount = useMemo(() => {
-        return inventoryData.filter(i => parseFloat(i.stok) <= parseFloat(i.min_stok) && parseFloat(i.min_stok) > 0).length;
-    }, [inventoryData]);
 
     // ===== PRODUCTION CHART DATA =====
     const productionChartData = useMemo(() => {
@@ -122,11 +144,11 @@ export default function Dashboard() {
             monthMap[key].pendapatan += s.total || 0;
         });
         // Pengeluaran from ransum
-        ransumData.forEach(r => {
+        combinedRansumData.forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
             const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
-            monthMap[key].pengeluaran += (r.hendy || 0) * (r.harga || 0);
+            monthMap[key].pengeluaran += r.pakan_kg * r.harga;
         });
         // Pengeluaran from purchases
         purchasesData.forEach(p => {
@@ -135,8 +157,15 @@ export default function Dashboard() {
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
             monthMap[key].pengeluaran += p.total || 0;
         });
+        // Pengeluaran from pengeluaran lain
+        pengeluaranLain.forEach(p => {
+            const d = new Date(p.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0 };
+            monthMap[key].pengeluaran += (p.jumlah || 1) * (p.biaya || p.nominal || 0);
+        });
         return Object.values(monthMap);
-    }, [jualBeliData, salesData, ransumData, purchasesData]);
+    }, [jualBeliData, salesData, combinedRansumData, purchasesData, pengeluaranLain]);
 
     // ===== RECENT TRANSACTIONS =====
     const recentTransactions = useMemo(() => {
@@ -162,11 +191,11 @@ export default function Dashboard() {
             });
         });
         // From ransum 
-        ransumData.slice(-3).forEach(r => {
+        combinedRansumData.slice(-3).forEach(r => {
             items.push({
                 id: 'rs-' + r.id,
-                deskripsi: `Pembelian ransum (${r.hendy} unit)`,
-                jumlah: (r.hendy || 0) * (r.harga || 0),
+                deskripsi: `Pemakaian Ransum (${r.pakan_kg} KG)`,
+                jumlah: r.pakan_kg * r.harga,
                 tipe: 'keluar',
                 tanggal: r.tanggal,
             });
@@ -181,16 +210,27 @@ export default function Dashboard() {
                 tanggal: p.tanggal,
             });
         });
+        // From pengeluaran lain
+        pengeluaranLain.slice(0, 3).forEach(p => {
+            items.push({
+                id: 'pl-' + p.id,
+                deskripsi: p.nama || p.keterangan || 'Pengeluaran',
+                jumlah: (p.jumlah || 1) * (p.biaya || p.nominal || 0),
+                tipe: 'keluar',
+                tanggal: p.tanggal,
+            });
+        });
         return items.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '')).slice(0, 8);
-    }, [jualBeliData, salesData, ransumData, purchasesData]);
+    }, [jualBeliData, salesData, combinedRansumData, purchasesData, pengeluaranLain]);
 
     const stats = [
-        { label: 'Total Ayam', value: formatNumber(totalAyam), icon: Bird, color: 'green', change: `${flocksData.length} kandang`, up: true },
-        { label: 'Produksi Telur / Hari', value: formatNumber(totalProduksi), icon: Egg, color: 'amber', change: produksiData.length > 0 ? 'Data real' : 'Belum ada data', up: true },
-        { label: 'Total Pendapatan', value: formatCurrency(totalPendapatan), icon: TrendingUp, color: 'blue', change: 'Dari Supabase', up: true },
-        { label: 'Stok Pakan (kg)', value: formatNumber(totalStokPakan), icon: Wheat, color: 'purple', change: lowStockCount > 0 ? `${lowStockCount} stok rendah` : 'Aman', up: lowStockCount === 0 },
-        { label: 'Mortalitas Rata-rata', value: mortalitas + '%', icon: Activity, color: 'red', change: 'Dari data ternak', up: parseFloat(mortalitas) < 2 },
-        { label: 'Item Inventori', value: inventoryData.length, icon: AlertTriangle, color: 'orange', change: `${lowStockCount} perlu restock`, up: lowStockCount === 0 },
+        { label: 'Total Ayam', value: formatNumber(totalAyam), icon: Bird, color: 'green', change: `${flocksData.length} kandang`, up: true, route: '/ternak' },
+        { label: 'Produksi Telur', value: formatNumber(totalProduksi), icon: Egg, color: 'amber', change: produksiData.length > 0 ? 'Hari ini' : '-', up: true, route: '/produksi' },
+        { label: 'Stock Telur', value: '-', icon: Package, color: 'blue', change: 'Lihat stock', up: true, route: '/stock-telur' },
+        { label: 'Pendapatan Kotor', value: formatCurrency(totalPendapatan), icon: TrendingUp, color: 'purple', change: 'Total Pemasukan', up: true, route: '/keuangan-telur' },
+        { label: 'Total Pengeluaran', value: formatCurrency(totalPengeluaran), icon: TrendingDown, color: 'red', change: 'Total Biaya & Pakan', up: false, route: '/pengeluaran' },
+        { label: 'Pendapatan Bersih', value: formatCurrency(pendapatanBersih), icon: Activity, color: pendapatanBersih >= 0 ? 'green' : 'red', change: 'Profit Margin', up: pendapatanBersih >= 0, route: '/keuangan' },
+        { label: 'Mortalitas (Kematian)', value: mortalitas + '%', icon: AlertTriangle, color: 'orange', change: 'Dari populasi', up: parseFloat(mortalitas) < 2, route: '/ternak' },
     ];
 
     if (loading) {
@@ -226,7 +266,11 @@ export default function Dashboard() {
 
             <div className="stats-grid">
                 {stats.map((stat, i) => (
-                    <div className={`stat-card ${stat.color}`} key={i}>
+                    <div className={`stat-card ${stat.color} stat-card-clickable`} key={i}
+                        onClick={() => stat.route && navigate(stat.route)}
+                        style={{ cursor: stat.route ? 'pointer' : 'default' }}
+                        title={stat.route ? `Buka ${stat.label}` : ''}
+                    >
                         <div className={`stat-icon ${stat.color}`}>
                             <stat.icon size={22} />
                         </div>
@@ -351,7 +395,7 @@ export default function Dashboard() {
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                     <button className="btn btn-primary" onClick={() => navigate('/produksi')}><Egg size={16} /> Catat Produksi Telur</button>
                     <button className="btn btn-secondary" onClick={() => navigate('/penjualan')}><ShoppingCart size={16} /> Buat Penjualan</button>
-                    <button className="btn btn-secondary" onClick={() => navigate('/inventori')}><Wheat size={16} /> Input Pakan Masuk</button>
+                    <button className="btn btn-secondary" onClick={() => navigate('/pengeluaran')}><Activity size={16} /> Kelola Pengeluaran</button>
                     <button className="btn btn-secondary" onClick={() => navigate('/ternak')}><Bird size={16} /> Update Data Ternak</button>
                 </div>
             </div>

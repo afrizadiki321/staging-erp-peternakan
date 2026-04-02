@@ -1,8 +1,9 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
     DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
-    Plus, Trash2, Save, X, Edit2, RefreshCw, Loader, Wallet, CreditCard, PiggyBank
+    Plus, Trash2, Save, X, Edit2, RefreshCw, Loader, Wallet, CreditCard, PiggyBank, ExternalLink
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import {
     AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell
@@ -23,12 +24,14 @@ function getMonthName(monthIdx) {
 const PIE_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
 
 export default function Finance() {
-    const [activeTab, setActiveTab] = useState('overview');
+    const navigate = useNavigate();
+    const [activeTab, setActiveTab] = useState('jualbeli');
 
     // ===== STATE =====
     const [ransumData, setRansumData] = useState([]);
     const [jualBeliData, setJualBeliData] = useState([]);
     const [pengeluaranLain, setPengeluaranLain] = useState([]);
+    const [produksiData, setProduksiData] = useState([]);
     const [saldo, setSaldo] = useState(0);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -55,19 +58,24 @@ export default function Finance() {
         }
         try {
             setLoading(true);
-            const [ransumRes, jualBeliRes, pengeluaranRes, settingsRes] = await Promise.all([
+            const [ransumRes, jualBeliRes, pengeluaranRes, settingsRes, produksiRes] = await Promise.all([
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
-                supabase.from('finance_pengeluaran_lain').select('*').order('created_at', { ascending: true }),
+                supabase.from('pengeluaran').select('*').order('tanggal', { ascending: false }),
                 supabase.from('finance_settings').select('*').eq('key', 'saldo').single(),
+                supabase.from('produksi_harian').select('tanggal, pakan, kandang_id')
             ]);
             if (ransumRes.error) throw ransumRes.error;
             if (jualBeliRes.error) throw jualBeliRes.error;
-            if (pengeluaranRes.error) throw pengeluaranRes.error;
+            // pengeluaran table might not exist yet, handle gracefully
+            if (pengeluaranRes.error && pengeluaranRes.error.code !== 'PGRST116') {
+                console.warn('Pengeluaran table not found, run supabase_pengeluaran.sql');
+            }
 
             setRansumData(ransumRes.data || []);
             setJualBeliData((jualBeliRes.data || []).map(r => ({ ...r, hJual: r.h_jual })));
             setPengeluaranLain(pengeluaranRes.data || []);
+            setProduksiData(produksiRes.data || []);
             setSaldo(settingsRes.data ? parseInt(settingsRes.data.value) || 0 : 0);
         } catch (err) {
             console.error('Error fetching finance data:', err.message);
@@ -78,10 +86,32 @@ export default function Finance() {
 
     useEffect(() => { fetchAllData(); }, [fetchAllData]);
 
+    // ===== COMBINE RANSUM DATA (per kandang) =====
+    const combinedRansumData = useMemo(() => {
+        const map = {};
+        produksiData.forEach(r => {
+            const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
+            const kid = r.kandang_id;
+            if (!t) return;
+            const key = kid ? `${kid}_${t}` : `all_${t}`;
+            if (!map[key]) map[key] = { id: key, tanggal: t, kandang_id: kid, pakan_kg: 0, harga: 0 };
+            map[key].pakan_kg += (parseFloat(r.pakan) || 0);
+        });
+        ransumData.forEach(r => {
+            const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
+            const kid = r.kandang_id;
+            if (!t) return;
+            const key = kid ? `${kid}_${t}` : `all_${t}`;
+            if (!map[key]) map[key] = { id: key, tanggal: t, kandang_id: kid, pakan_kg: 0, harga: 0 };
+            map[key].harga = (r.harga || 0);
+        });
+        return Object.values(map).filter(r => r.pakan_kg > 0 || r.harga > 0);
+    }, [produksiData, ransumData]);
+
     // ===== AUTO-CALCULATED VALUES =====
-    const totalRansum = useMemo(() => ransumData.reduce((s, r) => s + (r.hendy * r.harga), 0), [ransumData]);
+    const totalRansum = useMemo(() => combinedRansumData.reduce((s, r) => s + (r.pakan_kg * r.harga), 0), [combinedRansumData]);
     const totalJualBeli = useMemo(() => jualBeliData.reduce((s, r) => s + (r.jumlah * (r.hJual || r.h_jual || 0)), 0), [jualBeliData]);
-    const totalPengeluaranLain = useMemo(() => pengeluaranLain.reduce((s, r) => s + r.nominal, 0), [pengeluaranLain]);
+    const totalPengeluaranLain = useMemo(() => pengeluaranLain.reduce((s, r) => s + ((r.jumlah || 1) * (r.biaya || r.nominal || 0)), 0), [pengeluaranLain]);
 
     const pemasukanTelor = totalJualBeli;
     const totalPemasukan = saldo + pemasukanTelor;
@@ -98,17 +128,19 @@ export default function Finance() {
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pemasukan: 0, pengeluaran: 0 };
             monthMap[key].pemasukan += r.jumlah * (r.hJual || r.h_jual || 0);
         });
-        ransumData.forEach(r => {
+        combinedRansumData.forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
             const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pemasukan: 0, pengeluaran: 0 };
-            monthMap[key].pengeluaran += r.hendy * r.harga;
+            monthMap[key].pengeluaran += r.pakan_kg * r.harga;
         });
         pengeluaranLain.forEach(r => {
-            const keys = Object.keys(monthMap);
-            if (keys.length > 0) {
-                const lastKey = keys[keys.length - 1];
-                monthMap[lastKey].pengeluaran += r.nominal;
+            const tanggal = r.tanggal || '';
+            if (tanggal) {
+                const d = new Date(tanggal + 'T00:00:00');
+                const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+                if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pemasukan: 0, pengeluaran: 0 };
+                monthMap[key].pengeluaran += (r.jumlah || 1) * (r.biaya || r.nominal || 0);
             }
         });
         return Object.values(monthMap);
@@ -130,7 +162,7 @@ export default function Finance() {
         }));
     }, [ransumData]);
 
-    // Recent transactions (combined from both tables, sorted by date)
+    // Recent transactions (combined from all tables, sorted by date)
     const recentTransactions = useMemo(() => {
         const items = [];
         jualBeliData.slice(-5).forEach(r => {
@@ -143,18 +175,29 @@ export default function Finance() {
                 sortDate: r.tanggal,
             });
         });
-        ransumData.slice(-5).forEach(r => {
+        combinedRansumData.slice(-5).forEach(r => {
             items.push({
-                id: 'rs-' + r.id,
-                deskripsi: `Pembelian ransum (${r.hendy} unit)`,
+                id: r.id,
+                deskripsi: `Pembelian ransum`,
                 tanggal: formatDateShort(r.tanggal),
-                jumlah: r.hendy * r.harga,
+                jumlah: r.pakan_kg * r.harga,
                 tipe: 'keluar',
                 sortDate: r.tanggal,
+                keterangan: `${formatNumber(r.pakan_kg)} KG @ Rp${formatNumber(r.harga)}/KG`
             });
         });
-        return items.sort((a, b) => b.sortDate.localeCompare(a.sortDate)).slice(0, 8);
-    }, [jualBeliData, ransumData]);
+        pengeluaranLain.slice(0, 5).forEach(r => {
+            items.push({
+                id: 'pg-' + r.id,
+                deskripsi: r.nama,
+                tanggal: formatDateShort(r.tanggal),
+                jumlah: (r.jumlah || 1) * (r.biaya || r.nominal || 0),
+                tipe: 'keluar',
+                sortDate: r.tanggal || '',
+            });
+        });
+        return items.sort((a, b) => (b.sortDate || '').localeCompare(a.sortDate || '')).slice(0, 8);
+    }, [jualBeliData, ransumData, pengeluaranLain]);
 
     // ===== RANSUM CRUD =====
     const openAddRansum = () => {
@@ -529,19 +572,11 @@ export default function Finance() {
                             <span style={{ fontWeight: 500 }}>Biaya Ransum</span>
                             <span style={{ fontWeight: 700, color: '#b91c1c' }}>- {formatCurrency(totalRansum)}</span>
                         </div>
-                        {pengeluaranLain.map(p => (
-                            <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#fef2f2', borderRadius: 8 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <span style={{ fontWeight: 500 }}>{p.nama}</span>
-                                    <div style={{ display: 'flex', gap: 2 }}>
-                                        <button className="excel-action-btn" onClick={() => openEditPengeluaran(p)}><Edit2 size={12} /></button>
-                                        <button className="excel-action-btn delete" onClick={() => deletePengeluaran(p.id)}><Trash2 size={12} /></button>
-                                    </div>
-                                </div>
-                                <span style={{ fontWeight: 700, color: '#b91c1c' }}>- {formatCurrency(p.nominal)}</span>
-                            </div>
-                        ))}
-                        <button className="btn btn-sm btn-secondary" onClick={openAddPengeluaran} style={{ alignSelf: 'flex-start' }}><Plus size={14} /> Tambah Pengeluaran</button>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#fef2f2', borderRadius: 8 }}>
+                            <span style={{ fontWeight: 500 }}>Pengeluaran Operasional</span>
+                            <span style={{ fontWeight: 700, color: '#b91c1c' }}>- {formatCurrency(totalPengeluaranLain)}</span>
+                        </div>
+                        <button className="btn btn-sm btn-secondary" onClick={() => navigate('/pengeluaran')} style={{ alignSelf: 'flex-start' }}><ExternalLink size={14} /> Kelola Pengeluaran</button>
                         <div style={{ borderTop: '2px solid var(--gray-200)', paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ fontWeight: 700, fontSize: '1rem' }}>TOTAL SISA KAS</span>
                             <span style={{ fontWeight: 800, fontSize: '1.15rem', color: totalKeuangan >= 0 ? '#15803d' : '#dc2626' }}>
@@ -554,57 +589,8 @@ export default function Finance() {
 
             {/* ===== TABS for data tables ===== */}
             <div className="tabs" style={{ marginBottom: 0 }}>
-                <button className={`tab-btn ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>Tabel Ransum</button>
-                <button className={`tab-btn ${activeTab === 'jualbeli' ? 'active' : ''}`} onClick={() => setActiveTab('jualbeli')}>Tabel Jual Beli</button>
+                <button className={`tab-btn active`}>Riwayat Jual Beli Telur</button>
             </div>
-
-            {/* ===== RANSUM TABLE ===== */}
-            {activeTab !== 'jualbeli' && (
-                <div className="data-table-card">
-                    <div className="data-table-header">
-                        <h3>🟢 Data Ransum Harian</h3>
-                        <button className="btn btn-sm btn-primary" onClick={openAddRansum}><Plus size={14} /> Tambah</button>
-                    </div>
-                    {ransumData.length === 0 ? (
-                        <div style={{ padding: 32, textAlign: 'center', color: 'var(--gray-400)' }}>Belum ada data ransum.</div>
-                    ) : (
-                        <table className="data-table">
-                            <thead>
-                                <tr>
-                                    <th>No</th><th>Tanggal</th><th>Hendy</th><th>Harga</th><th>Total</th><th>Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {ransumData.map((row, idx) => (
-                                    <tr key={row.id}>
-                                        <td>{idx + 1}</td>
-                                        <td>{formatDateShort(row.tanggal)}</td>
-                                        <td>{row.hendy.toLocaleString('id-ID')}</td>
-                                        <td>{formatCurrency(row.harga)}</td>
-                                        <td style={{ fontWeight: 600 }}>{formatCurrency(row.hendy * row.harga)}</td>
-                                        <td>
-                                            <div style={{ display: 'flex', gap: 4 }}>
-                                                <button className="btn btn-sm btn-secondary" onClick={() => openEditRansum(row)}><Edit2 size={14} /></button>
-                                                <button className="btn btn-sm btn-secondary" style={{ color: 'var(--red-500)' }} onClick={() => deleteRansum(row.id)}><Trash2 size={14} /></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td colSpan="4" style={{ textAlign: 'right', fontWeight: 700 }}>TOTAL</td>
-                                    <td style={{ fontWeight: 700 }}>{formatCurrency(totalRansum)}</td>
-                                    <td></td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    )}
-                </div>
-            )}
-
-            {/* ===== JUAL BELI TABLE ===== */}
-            {activeTab === 'jualbeli' && (
                 <div className="data-table-card">
                     <div className="data-table-header">
                         <h3>🔵 Data Jual Beli Telur</h3>
@@ -647,7 +633,6 @@ export default function Finance() {
                         </table>
                     )}
                 </div>
-            )}
 
             {/* ========== MODALS ========== */}
             {showRansumModal && (
@@ -704,16 +689,16 @@ export default function Finance() {
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                                 <div className="fm-form-group">
-                                    <label>Siaran (Harga Pasar)</label>
+                                    <label>Siaran (Harga Pasar per KG)</label>
                                     <input type="number" placeholder="26300" value={jualBeliForm.siaran} onChange={e => setJualBeliForm(f => ({ ...f, siaran: e.target.value }))} />
                                 </div>
                                 <div className="fm-form-group">
-                                    <label>Jumlah</label>
+                                    <label>Jumlah (KG)</label>
                                     <input type="number" placeholder="240" value={jualBeliForm.jumlah} onChange={e => setJualBeliForm(f => ({ ...f, jumlah: e.target.value }))} />
                                 </div>
                             </div>
                             <div className="fm-form-group">
-                                <label>Harga Jual (per butir)</label>
+                                <label>Harga Jual (per KG)</label>
                                 <input type="number" placeholder="25300" value={jualBeliForm.hJual} onChange={e => setJualBeliForm(f => ({ ...f, hJual: e.target.value }))} />
                             </div>
                             {jualBeliForm.jumlah && jualBeliForm.hJual && (

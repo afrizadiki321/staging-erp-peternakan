@@ -43,3 +43,4 @@ supabase/migrations/*.sql
 supabase/.env
 supabase_users.sql
 supabase_kg_kategori.sql
+supabase_pengeluaran.sql

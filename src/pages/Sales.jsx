@@ -8,6 +8,7 @@ export default function Sales() {
     const [statusFilter, setStatusFilter] = useState('all');
     const [orders, setOrders] = useState([]);
     const [inventoryItems, setInventoryItems] = useState([]);
+    const [kandangList, setKandangList] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [showModal, setShowModal] = useState(false);
@@ -18,21 +19,23 @@ export default function Sales() {
 
     const [form, setForm] = useState({
         no_invoice: '', tanggal: '', pelanggan: '', status: 'Pending', metode: 'Cash', keterangan: '',
-        items: [{ item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
+        items: [{ jenis: 'Telur', kandang_id: '', kategori_telur: '', item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
     });
 
     const fetchData = useCallback(async () => {
         if (!supabase) { setLoading(false); return; }
         try {
             setLoading(true);
-            const [ordersRes, itemsRes] = await Promise.all([
+            const [ordersRes, itemsRes, kandangRes] = await Promise.all([
                 supabase.from('sales_orders').select('*').order('tanggal', { ascending: false }),
-                supabase.from('inventory_items').select('id, kode, nama, satuan, harga_jual, stok').order('nama')
+                supabase.from('inventory_items').select('id, kode, nama, satuan, harga_jual, stok').order('nama'),
+                supabase.from('kandang').select('id, nama').eq('is_active', true).order('nama')
             ]);
             if (ordersRes.error) throw ordersRes.error;
             if (itemsRes.error) throw itemsRes.error;
             setOrders(ordersRes.data || []);
             setInventoryItems(itemsRes.data || []);
+            setKandangList(kandangRes.data || []);
         } catch (err) {
             console.error('Error fetching sales:', err.message);
         } finally {
@@ -45,7 +48,18 @@ export default function Sales() {
     const generateInvoice = () => {
         const now = new Date();
         const y = now.getFullYear();
-        const n = (orders.length + 1).toString().padStart(3, '0');
+        let maxSO = 0;
+        orders.forEach(o => {
+            if (o.no_invoice && o.no_invoice.startsWith(`SO-${y}-`)) {
+                const parts = o.no_invoice.split('-');
+                if (parts.length === 3) {
+                    const num = parseInt(parts[2], 10);
+                    if (!isNaN(num) && num > maxSO) maxSO = num;
+                }
+            }
+        });
+        // Try to generate unique based on max + 1, and add a small random string if we suspect racing, but max+1 is usually fine for a single user ERP
+        const n = (maxSO + 1).toString().padStart(3, '0');
         return `SO-${y}-${n}`;
     };
 
@@ -55,7 +69,7 @@ export default function Sales() {
             no_invoice: generateInvoice(),
             tanggal: new Date().toISOString().split('T')[0],
             pelanggan: '', status: 'Pending', metode: 'Cash', keterangan: '',
-            items: [{ item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
+            items: [{ jenis: 'Telur', kandang_id: '', kategori_telur: '', item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
         });
         setShowModal(true);
     };
@@ -71,12 +85,15 @@ export default function Sales() {
             metode: order.metode || 'Cash',
             keterangan: order.keterangan || '',
             items: (sItems && sItems.length > 0) ? sItems.map(i => ({
+                jenis: i.kategori_telur ? 'Telur' : 'Lainnya',
+                kandang_id: i.kandang_id ? String(i.kandang_id) : '',
+                kategori_telur: i.kategori_telur || '',
                 item_id: String(i.item_id || ''),
                 nama_item: i.nama_item,
                 jumlah: String(i.jumlah),
                 satuan: i.satuan,
                 harga_satuan: String(i.harga_satuan)
-            })) : [{ item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
+            })) : [{ jenis: 'Telur', kandang_id: '', kategori_telur: '', item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
         });
         setShowModal(true);
     };
@@ -91,7 +108,7 @@ export default function Sales() {
     const addItemRow = () => {
         setForm(f => ({
             ...f,
-            items: [...f.items, { item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
+            items: [...f.items, { jenis: 'Telur', kandang_id: '', kategori_telur: '', item_id: '', nama_item: '', jumlah: '', satuan: 'kg', harga_satuan: '' }]
         }));
     };
 
@@ -103,12 +120,29 @@ export default function Sales() {
         setForm(f => {
             const items = [...f.items];
             items[idx] = { ...items[idx], [field]: value };
-            if (field === 'item_id' && value) {
+            
+            // Auto update nama_item if Telur
+            if (items[idx].jenis === 'Telur') {
+                const kName = kandangList.find(k => String(k.id) === items[idx].kandang_id)?.nama || 'Kandang';
+                const catName = items[idx].kategori_telur || 'Telur';
+                if (items[idx].kandang_id && items[idx].kategori_telur) {
+                    items[idx].nama_item = `Telur ${catName} - ${kName}`;
+                } else {
+                    items[idx].nama_item = '';
+                }
+            } else if (field === 'item_id' && value) {
+                // If Lainnya and item selected from DB
                 const inv = inventoryItems.find(i => String(i.id) === value);
                 if (inv) {
                     items[idx].nama_item = inv.nama;
                     items[idx].satuan = inv.satuan;
                     items[idx].harga_satuan = String(inv.harga_jual);
+                }
+            } else if (field === 'jenis') {
+                items[idx].nama_item = '';
+                items[idx].item_id = '';
+                if (value === 'Telur') {
+                    items[idx].satuan = 'kg';
                 }
             }
             return { ...f, items };
@@ -156,7 +190,9 @@ export default function Sales() {
 
             const itemPayloads = form.items.filter(i => i.nama_item).map(i => ({
                 sales_order_id: orderId,
-                item_id: i.item_id ? parseInt(i.item_id) : null,
+                item_id: (i.jenis === 'Lainnya' && i.item_id) ? parseInt(i.item_id) : null,
+                kandang_id: (i.jenis === 'Telur' && i.kandang_id) ? parseInt(i.kandang_id) : null,
+                kategori_telur: i.jenis === 'Telur' ? i.kategori_telur : null,
                 nama_item: i.nama_item,
                 jumlah: parseFloat(i.jumlah) || 0,
                 satuan: i.satuan,
@@ -419,22 +455,50 @@ export default function Sales() {
                                 </div>
                                 {form.items.map((item, idx) => (
                                     <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 8, marginBottom: 8, padding: 12, background: 'var(--gray-50)', borderRadius: 8 }}>
-                                        <div className="form-group" style={{ marginBottom: 0 }}>
-                                            <label style={{ fontSize: '0.75rem' }}>Item</label>
-                                            <select value={item.item_id} onChange={e => updateItemRow(idx, 'item_id', e.target.value)}>
-                                                <option value="">-- Pilih Item --</option>
-                                                {inventoryItems.map(inv => (
-                                                    <option key={inv.id} value={String(inv.id)}>
-                                                        {inv.nama} ({inv.kode}) — Stok: {inv.stok}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            {!item.item_id && (
-                                                <input type="text" placeholder="Atau ketik manual..." value={item.nama_item} onChange={e => updateItemRow(idx, 'nama_item', e.target.value)} style={{ marginTop: 4 }} />
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, gridColumn: '1 / span 1' }}>
+                                            <div className="form-group" style={{ marginBottom: 0 }}>
+                                                <label style={{ fontSize: '0.75rem' }}>Jenis</label>
+                                                <select value={item.jenis} onChange={e => updateItemRow(idx, 'jenis', e.target.value)}>
+                                                    <option value="Telur">Telur (Dari Kandang)</option>
+                                                    <option value="Lainnya">Barang Lainnya</option>
+                                                </select>
+                                            </div>
+                                            {item.jenis === 'Telur' ? (
+                                                <div style={{ display: 'flex', gap: 8 }}>
+                                                    <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
+                                                        <select value={item.kandang_id} onChange={e => updateItemRow(idx, 'kandang_id', e.target.value)}>
+                                                            <option value="">-- Pilih Kandang --</option>
+                                                            {kandangList.map(k => <option key={k.id} value={String(k.id)}>{k.nama}</option>)}
+                                                        </select>
+                                                    </div>
+                                                    <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
+                                                        <select value={item.kategori_telur} onChange={e => updateItemRow(idx, 'kategori_telur', e.target.value)}>
+                                                            <option value="">-- Kategori --</option>
+                                                            <option value="Putih">Putih</option>
+                                                            <option value="Krem">Krem</option>
+                                                            <option value="BS">BS</option>
+                                                            <option value="Fresh">Fresh</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="form-group" style={{ marginBottom: 0 }}>
+                                                    <select value={item.item_id} onChange={e => updateItemRow(idx, 'item_id', e.target.value)}>
+                                                        <option value="">-- Variasi Item --</option>
+                                                        {inventoryItems.map(inv => (
+                                                            <option key={inv.id} value={String(inv.id)}>
+                                                                {inv.nama} ({inv.kode}) — Stok: {inv.stok}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    {!item.item_id && (
+                                                        <input type="text" placeholder="Atau ketik manual..." value={item.nama_item} onChange={e => updateItemRow(idx, 'nama_item', e.target.value)} style={{ marginTop: 4 }} />
+                                                    )}
+                                                </div>
                                             )}
                                         </div>
                                         <div className="form-group" style={{ marginBottom: 0 }}>
-                                            <label style={{ fontSize: '0.75rem' }}>Jumlah</label>
+                                            <label style={{ fontSize: '0.75rem' }}>{item.jenis === 'Telur' ? 'Jumlah (KG)' : 'Jumlah'}</label>
                                             <input type="number" placeholder="0" value={item.jumlah} onChange={e => updateItemRow(idx, 'jumlah', e.target.value)} />
                                         </div>
                                         <div className="form-group" style={{ marginBottom: 0 }}>

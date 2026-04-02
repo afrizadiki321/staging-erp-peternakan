@@ -459,17 +459,21 @@ export default function PerTelur() {
 
             {/* Price Cards */}
             <div className="egg-price-cards">
-                {TELUR_TYPES.map(type => (
-                    <div className="egg-price-card" key={type.key} style={{ borderColor: type.color }}>
-                        <div className="egg-price-card-emoji">{type.emoji}</div>
-                        <div className="egg-price-card-info">
-                            <div className="egg-price-card-label">{type.label}</div>
-                            <div className="egg-price-card-price">{formatCurrency(todayPrice[type.key])}/kg</div>
-                            <div className="egg-price-card-count">{formatKg(allKandangTotals[type.key])} kg</div>
+                {TELUR_TYPES.map(type => {
+                    const qty = allKandangTotals[type.key];
+                    const revenue = qty * todayPrice[type.key];
+                    return (
+                        <div className="egg-price-card" key={type.key} style={{ borderColor: type.color }}>
+                            <div className="egg-price-card-emoji">{type.emoji}</div>
+                            <div className="egg-price-card-info">
+                                <div className="egg-price-card-label">{type.label}</div>
+                                <div className="egg-price-card-price">{formatCurrency(todayPrice[type.key])}/kg</div>
+                                <div className="egg-price-card-count">{formatKg(qty)} kg</div>
+                            </div>
+                            <div className="egg-price-card-revenue">{formatCurrency(revenue)}</div>
                         </div>
-                        <div className="egg-price-card-revenue">{formatKg(allKandangTotals[type.key])} kg</div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
 
             {/* Summary Bar */}

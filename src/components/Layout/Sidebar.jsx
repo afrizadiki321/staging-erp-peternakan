@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, Bird, Package, ShoppingCart, Receipt,
     DollarSign, BarChart3, Settings, Store, ClipboardList, Egg, LogOut,
-    Factory, Grid3X3, Wallet, X
+    Factory, Grid3X3, Wallet, X, TrendingDown
 } from 'lucide-react';
 
 const navSections = [
@@ -11,7 +11,6 @@ const navSections = [
         links: [
             { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
             { to: '/ternak', icon: Bird, label: 'Manajemen Ternak' },
-            { to: '/inventori', icon: Package, label: 'Inventori', badge: 3 },
         ]
     },
     {
@@ -20,6 +19,7 @@ const navSections = [
             { to: '/produksi', icon: Factory, label: 'Produksi Kandang' },
             { to: '/per-telur', icon: Egg, label: 'Kategori Telur' },
             { to: '/keuangan-telur', icon: Wallet, label: 'Keuangan Telur' },
+            { to: '/stock-telur', icon: Package, label: 'Stock Telur' },
         ]
     },
     {
@@ -27,6 +27,7 @@ const navSections = [
         links: [
             { to: '/penjualan', icon: Receipt, label: 'Penjualan' },
             { to: '/pembelian', icon: ClipboardList, label: 'Pembelian' },
+            { to: '/pengeluaran', icon: TrendingDown, label: 'Pengeluaran' },
             { to: '/keuangan', icon: DollarSign, label: 'Keuangan' },
         ]
     },

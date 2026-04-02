@@ -108,20 +108,32 @@ export default function ProduksiKandang() {
         const startDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-01`;
         const endDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-${new Date(TAHUN_DEFAULT, bulan + 1, 0).getDate()}`;
 
-        const { data, error } = await supabase
-            .from('produksi_harian')
-            .select('*')
-            .eq('kandang_id', kandangId)
-            .gte('tanggal', startDate)
-            .lte('tanggal', endDate)
-            .order('tanggal');
+        // Fetch current month data AND total prior deaths to compute accurate population
+        const [currentRes, priorRes] = await Promise.all([
+            supabase
+                .from('produksi_harian')
+                .select('*')
+                .eq('kandang_id', kandangId)
+                .gte('tanggal', startDate)
+                .lte('tanggal', endDate)
+                .order('tanggal'),
+            supabase
+                .from('produksi_harian')
+                .select('mati')
+                .eq('kandang_id', kandangId)
+                .lt('tanggal', startDate)
+        ]);
 
-        if (!error && data) {
-            // Calculate derived fields using kandang.jumlah as starting population
+        if (!currentRes.error && currentRes.data) {
+            const data = currentRes.data;
+            // Calculate total deaths before this month
+            const priorDeaths = (priorRes.data || []).reduce((s, r) => s + (r.mati || 0), 0);
             const kandangJumlah = parseInt(kandangList[activeKandang]?.jumlah) || 1660;
-            let runningAyam = kandangJumlah;
+            let runningAyam = kandangJumlah - priorDeaths;
+
             const enriched = data.map((row, idx) => {
-                if (idx > 0) runningAyam = runningAyam - (row.mati || 0);
+                // Subtract deaths for current row (including first row)
+                runningAyam = runningAyam - (row.mati || 0);
                 const ayam = runningAyam;
                 const butir = row.butir || 0;
                 const kg_putih = parseFloat(row.kg_putih) || 0;
