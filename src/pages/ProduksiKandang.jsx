@@ -34,7 +34,7 @@ export default function ProduksiKandang() {
     };
     const emptyRow = {
         tanggal: getTodayStr(), umur: '', mati: '', ayam: '', butir: '',
-        kg_putih: '', kg_krem: '', kg_bs: '', kg_fresh: '', ransum: ''
+        kg_putih: '', kg_krem: '', kg_bs: '', kg_fresh: '', kg_rusak: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
 
@@ -116,7 +116,9 @@ export default function ProduksiKandang() {
                 const kg_krem = parseFloat(row.kg_krem) || 0;
                 const kg_bs = parseFloat(row.kg_bs) || 0;
                 const kg_fresh = parseFloat(row.kg_fresh) || 0;
-                const kg = kg_putih + kg_krem + kg_bs + kg_fresh || parseFloat(row.kg) || 0;
+                const kg_rusak = parseFloat(row.kg_rusak) || 0;
+                const total_produksi = kg_putih + kg_krem + kg_bs + kg_fresh;
+                const kg = total_produksi + kg_rusak || parseFloat(row.kg) || 0;
                 const ransum = parseFloat(row.pakan) || 0;
                 const hd = ayam > 0 ? parseFloat(((butir / ayam) * 100).toFixed(2)) : 0;
                 const kg1000 = ayam > 0 ? parseFloat(((kg / ayam) * 1000).toFixed(2)) : 0;
@@ -133,7 +135,7 @@ export default function ProduksiKandang() {
                     mati: row.mati || 0,
                     ayam,
                     butir,
-                    kg, kg_putih, kg_krem, kg_bs, kg_fresh,
+                    kg, total_produksi, kg_putih, kg_krem, kg_bs, kg_fresh, kg_rusak,
                     ransum,
                     hd, kg1000, gButir, fcr
                 };
@@ -150,10 +152,14 @@ export default function ProduksiKandang() {
 
     const currentKandang = kandangList[activeKandang];
 
-    // Auto calculate total KG from categories
-    const calcTotalKg = (form) => {
+    const calcTotalProduksi = (form) => {
         return (parseFloat(form.kg_putih) || 0) + (parseFloat(form.kg_krem) || 0) +
                (parseFloat(form.kg_bs) || 0) + (parseFloat(form.kg_fresh) || 0);
+    };
+    
+    // Auto calculate total Keseluruhan KG from all categories including rusak
+    const calcTotalKg = (form) => {
+        return calcTotalProduksi(form) + (parseFloat(form.kg_rusak) || 0);
     };
 
     // Auto calculate fields
@@ -191,6 +197,7 @@ export default function ProduksiKandang() {
             kg_krem: parseFloat(rowForm.kg_krem) || 0,
             kg_bs: parseFloat(rowForm.kg_bs) || 0,
             kg_fresh: parseFloat(rowForm.kg_fresh) || 0,
+            kg_rusak: parseFloat(rowForm.kg_rusak) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
             mati: parseInt(rowForm.mati) || 0,
             afkir: 0,
@@ -241,6 +248,7 @@ export default function ProduksiKandang() {
             kg_krem: parseFloat(rowForm.kg_krem) || 0,
             kg_bs: parseFloat(rowForm.kg_bs) || 0,
             kg_fresh: parseFloat(rowForm.kg_fresh) || 0,
+            kg_rusak: parseFloat(rowForm.kg_rusak) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
             mati: parseInt(rowForm.mati) || 0,
             umur: parseInt(rowForm.umur) || 0,
@@ -284,6 +292,7 @@ export default function ProduksiKandang() {
             kg_krem: String(row.kg_krem || 0),
             kg_bs: String(row.kg_bs || 0),
             kg_fresh: String(row.kg_fresh || 0),
+            kg_rusak: String(row.kg_rusak || 0),
             ransum: String(row.ransum),
         });
         setShowEditRow(idx);
@@ -357,6 +366,8 @@ export default function ProduksiKandang() {
     const totalKgKrem = currentData.reduce((s, r) => s + (parseFloat(r.kg_krem) || 0), 0);
     const totalKgBs = currentData.reduce((s, r) => s + (parseFloat(r.kg_bs) || 0), 0);
     const totalKgFresh = currentData.reduce((s, r) => s + (parseFloat(r.kg_fresh) || 0), 0);
+    const totalKgRusak = currentData.reduce((s, r) => s + (parseFloat(r.kg_rusak) || 0), 0);
+    const totalProduksiKg = currentData.reduce((s, r) => s + (parseFloat(r.total_produksi) || 0), 0);
     const avgHD = currentData.length > 0 ? (currentData.reduce((s, r) => s + (parseFloat(r.hd) || 0), 0) / currentData.length) : 0;
     const totalMati = currentData.reduce((s, r) => s + (r.mati || 0), 0);
 
@@ -407,10 +418,10 @@ export default function ProduksiKandang() {
                 <div className="stat-card blue">
                     <div className="stat-icon blue"><Egg size={22} /></div>
                     <div className="stat-content">
-                        <div className="stat-label">Total KG</div>
+                        <div className="stat-label">Total Keseluruhan KG</div>
                         <div className="stat-value">{totalKg.toFixed(1)}</div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2, lineHeight: 1.4 }}>
-                            ⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)}
+                            Produksi {totalProduksiKg.toFixed(1)} (⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)}) | 🟤Rusak {totalKgRusak.toFixed(1)}
                         </div>
                     </div>
                 </div>
@@ -468,7 +479,8 @@ export default function ProduksiKandang() {
                                 <th style={{background:'#fffbeb'}}>🥚 Krem</th>
                                 <th style={{background:'#fef2f2'}}>🔴 BS</th>
                                 <th style={{background:'#f0fdf4'}}>🟢 Fresh</th>
-                                <th>Total KG</th><th>Ransum</th>
+                                <th style={{background:'#f5eacb'}}>🟤 Rusak</th>
+                                <th>Total Prod</th><th>Total Ksl</th><th>Ransum</th>
                                 <th>% HD</th><th>KG/1000</th><th>G/Butir</th><th>FCR</th><th>Aksi</th>
                             </tr>
                         </thead>
@@ -499,8 +511,10 @@ export default function ProduksiKandang() {
                                         <td style={{background:'#fafafa'}}>{(row.kg_putih || 0).toFixed(1)}</td>
                                         <td style={{background:'#fffef5'}}>{(row.kg_krem || 0).toFixed(1)}</td>
                                         <td style={{background:'#fff8f8'}}>{(row.kg_bs || 0).toFixed(1)}</td>
-                                        <td style={{background:'#f5fff8'}}>{(row.kg_fresh || 0).toFixed(1)}</td>
-                                        <td style={{fontWeight:700}}>{row.kg.toFixed ? row.kg.toFixed(2) : row.kg}</td>
+                                        <td style={{background:'#f0fdf4'}}>{(row.kg_fresh || 0).toFixed(1)}</td>
+                                        <td style={{background:'#f5eacb'}}>{(row.kg_rusak || 0).toFixed(1)}</td>
+                                        <td style={{fontWeight:600}}>{row.total_produksi?.toFixed ? row.total_produksi.toFixed(2) : row.total_produksi}</td>
+                                        <td style={{fontWeight:700, color: 'var(--primary-600)'}}>{row.kg.toFixed ? row.kg.toFixed(2) : row.kg}</td>
                                         <td>{row.ransum}</td>
                                         <td>{row.hd}</td>
                                         <td>{row.kg1000}</td>
@@ -591,14 +605,22 @@ export default function ProduksiKandang() {
                                     <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#16a34a' }}></span>Telur Fresh (kg)</label>
                                     <input name="kg_fresh" value={rowForm.kg_fresh} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
                                 </div>
+                                <div className="form-group">
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#8b5cf6' }}></span>Telur Rusak (kg)</label>
+                                    <input name="kg_rusak" value={rowForm.kg_rusak} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
+                                </div>
                             </div>
                             <div style={{ padding: '12px 16px', background: 'var(--gray-50)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total KG (auto):</span>
-                                    <span style={{ fontWeight: 700, fontSize: '1.05rem' }}>{calcTotalKg(rowForm).toFixed(2)} kg</span>
+                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total Produksi (Putih+Krem+BS+Fresh):</span>
+                                    <span style={{ fontWeight: 600 }}>{calcTotalProduksi(rowForm).toFixed(2)} kg</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total Keseluruhan (termasuk Rusak):</span>
+                                    <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--primary-600)' }}>{calcTotalKg(rowForm).toFixed(2)} kg</span>
                                 </div>
                                 <div style={{ fontSize: '0.78rem', color: 'var(--gray-400)' }}>
-                                    💡 %HD, KG/1000, G/Butir, dan FCR dihitung otomatis dari data di atas.
+                                    💡 %HD, KG/1000, G/Butir, dan FCR dihitung otomatis dari data di atas (menggunakan Total Keseluruhan).
                                 </div>
                             </div>
                         </div>

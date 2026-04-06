@@ -21,8 +21,8 @@ const TAHUN_DEFAULT = 2026;
 const TELUR_CATEGORIES = [
     { key: 'putih', label: 'Putih', emoji: '⚪', color: '#6b7280', bgColor: '#f3f4f6' },
     { key: 'krem', label: 'Krem', emoji: '🥚', color: '#d97706', bgColor: '#fffbeb' },
-    { key: 'bs', label: 'BS', emoji: '🔴', color: '#ef4444', bgColor: '#fef2f2' },
     { key: 'fresh', label: 'Fresh', emoji: '🟢', color: '#16a34a', bgColor: '#f0fdf4' },
+    { key: 'rusak', label: 'Rusak', emoji: '🟤', color: '#8b5cf6', bgColor: '#f5eacb' },
 ];
 
 const PIE_COLORS = ['#6b7280', '#d97706', '#ef4444', '#16a34a'];
@@ -57,7 +57,7 @@ export default function StockTelur() {
         try {
             setLoading(true);
             const [prodRes, salesRes, salesItemsRes, jbRes, kandangRes] = await Promise.all([
-                supabase.from('produksi_harian').select('tanggal, kg, kg_putih, kg_krem, kg_bs, kg_fresh, kandang_id').order('tanggal'),
+                supabase.from('produksi_harian').select('tanggal, kg, kg_putih, kg_krem, kg_bs, kg_fresh, kg_rusak, kandang_id').order('tanggal'),
                 supabase.from('sales_orders').select('id, tanggal, total, status, pelanggan').order('tanggal'),
                 supabase.from('sales_items').select('sales_order_id, nama_item, jumlah, satuan, harga_satuan, subtotal, kandang_id, kategori_telur'),
                 supabase.from('finance_jual_beli').select('tanggal, jumlah, jenis, nama, h_jual').order('tanggal'),
@@ -91,15 +91,17 @@ export default function StockTelur() {
             const m = d.getMonth();
             const y = d.getFullYear();
             if (y !== TAHUN_DEFAULT) return;
-            if (!result[m]) result[m] = { putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 };
+            if (!result[m]) result[m] = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
             result[m].putih += parseFloat(r.kg_putih) || 0;
             result[m].krem += parseFloat(r.kg_krem) || 0;
             result[m].bs += parseFloat(r.kg_bs) || 0;
             result[m].fresh += parseFloat(r.kg_fresh) || 0;
+            result[m].rusak += parseFloat(r.kg_rusak) || 0;
         });
         // Calc totals
         Object.keys(result).forEach(m => {
-            result[m].total = result[m].putih + result[m].krem + result[m].bs + result[m].fresh;
+            result[m].total_produksi = result[m].putih + result[m].krem + result[m].bs + result[m].fresh;
+            result[m].total = result[m].total_produksi + result[m].rusak;
         });
         return result;
     }, [produksiData]);
@@ -141,7 +143,7 @@ export default function StockTelur() {
 
     // Cumulative stock (all months up to and including current month)
     const cumulativeStock = useMemo(() => {
-        let totalIn = { putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 };
+        let totalIn = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
         let totalOut = 0;
         for (let m = 0; m <= bulan; m++) {
             const inData = monthlyStockIn[m];
@@ -150,6 +152,8 @@ export default function StockTelur() {
                 totalIn.krem += inData.krem;
                 totalIn.bs += inData.bs;
                 totalIn.fresh += inData.fresh;
+                totalIn.rusak += inData.rusak;
+                totalIn.total_produksi += inData.total_produksi;
                 totalIn.total += inData.total;
             }
             const outData = monthlyStockOut[m];
@@ -165,7 +169,7 @@ export default function StockTelur() {
     }, [monthlyStockIn, monthlyStockOut, bulan]);
 
     // Current month data
-    const currentMonthIn = monthlyStockIn[bulan] || { putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 };
+    const currentMonthIn = monthlyStockIn[bulan] || { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
     const currentMonthOut = monthlyStockOut[bulan] || { total_kg: 0, total_rp: 0, count: 0 };
 
     // Daily stock movement for current month
@@ -176,11 +180,12 @@ export default function StockTelur() {
             const d = new Date(r.tanggal + 'T00:00:00');
             if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
             const dateStr = r.tanggal;
-            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
+            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             map[dateStr].masuk.putih += parseFloat(r.kg_putih) || 0;
             map[dateStr].masuk.krem += parseFloat(r.kg_krem) || 0;
             map[dateStr].masuk.bs += parseFloat(r.kg_bs) || 0;
             map[dateStr].masuk.fresh += parseFloat(r.kg_fresh) || 0;
+            map[dateStr].masuk.rusak += parseFloat(r.kg_rusak) || 0;
         });
         // OUT from sales
         const completedSales = salesData.filter(s => ['Lunas', 'Dikirim'].includes(s.status));
@@ -188,7 +193,7 @@ export default function StockTelur() {
             const d = new Date(s.tanggal + 'T00:00:00');
             if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
             const dateStr = s.tanggal;
-            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
+            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             const items = salesItems.filter(i => i.sales_order_id === s.id);
             let kgOut = 0;
             items.forEach(item => {
@@ -203,7 +208,7 @@ export default function StockTelur() {
             const d = new Date(j.tanggal + 'T00:00:00');
             if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
             const dateStr = j.tanggal;
-            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
+            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             const kg = parseFloat(j.jumlah) || 0;
             map[dateStr].keluar.total_kg += kg;
             map[dateStr].keluar.total_rp += kg * (parseFloat(j.h_jual) || 0);
@@ -211,7 +216,8 @@ export default function StockTelur() {
         });
         // Calculate totals for masuk
         Object.values(map).forEach(d => {
-            d.masuk.total = d.masuk.putih + d.masuk.krem + d.masuk.bs + d.masuk.fresh;
+            d.masuk.total_produksi = d.masuk.putih + d.masuk.krem + d.masuk.bs + d.masuk.fresh;
+            d.masuk.total = d.masuk.total_produksi + d.masuk.rusak;
         });
         return Object.values(map).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
     }, [produksiData, salesData, salesItems, jualBeliData, bulan]);
@@ -249,7 +255,7 @@ export default function StockTelur() {
     // Stock per kandang
     const stockPerKandang = useMemo(() => {
         const map = {};
-        kandangList.forEach(k => { map[k.id] = { ...k, putih: 0, krem: 0, bs: 0, fresh: 0, total: 0 }; });
+        kandangList.forEach(k => { map[k.id] = { ...k, putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }; });
         
         // Stock IN from Produksi
         produksiData.forEach(r => {
@@ -261,6 +267,7 @@ export default function StockTelur() {
                 map[kid].krem += parseFloat(r.kg_krem) || 0;
                 map[kid].bs += parseFloat(r.kg_bs) || 0;
                 map[kid].fresh += parseFloat(r.kg_fresh) || 0;
+                map[kid].rusak += parseFloat(r.kg_rusak) || 0;
             }
         });
 
@@ -293,7 +300,9 @@ export default function StockTelur() {
             k.krem = Math.max(0, k.krem);
             k.bs = Math.max(0, k.bs);
             k.fresh = Math.max(0, k.fresh);
-            k.total = k.putih + k.krem + k.bs + k.fresh; 
+            k.rusak = Math.max(0, k.rusak);
+            k.total_produksi = k.putih + k.krem + k.bs + k.fresh;
+            k.total = k.total_produksi + k.rusak; 
         });
         return Object.values(map).sort((a, b) => b.total - a.total);
     }, [produksiData, kandangList, salesData, salesItems, bulan]);
@@ -501,7 +510,9 @@ export default function StockTelur() {
                                         <th style={{ background: '#fffbeb' }}>🥚 Krem</th>
                                         <th style={{ background: '#fef2f2' }}>🔴 BS</th>
                                         <th style={{ background: '#f0fdf4' }}>🟢 Fresh</th>
-                                        <th>Total KG</th>
+                                        <th style={{ background: '#f5eacb' }}>🟤 Rusak (SO)</th>
+                                        <th>Total Produksi</th>
+                                        <th>Total Keseluruhan</th>
                                         <th>% Kontribusi</th>
                                     </tr>
                                 </thead>
@@ -514,7 +525,9 @@ export default function StockTelur() {
                                             <td style={{ background: '#fffef5' }}>{formatKg(k.krem)}</td>
                                             <td style={{ background: '#fff8f8' }}>{formatKg(k.bs)}</td>
                                             <td style={{ background: '#f5fff8' }}>{formatKg(k.fresh)}</td>
-                                            <td style={{ fontWeight: 700 }}>{formatKg(k.total)}</td>
+                                            <td style={{ background: '#f5eacb' }}>{formatKg(k.rusak)}</td>
+                                            <td style={{ fontWeight: 600 }}>{formatKg(k.total_produksi)}</td>
+                                            <td style={{ fontWeight: 700, color: 'var(--green-600)' }}>{formatKg(k.total)}</td>
                                             <td>
                                                 <div className="progress-cell">
                                                     <div className="progress-bar-bg">
@@ -538,7 +551,9 @@ export default function StockTelur() {
                                         <td style={{ background: '#fef9e0' }}>{formatKg(currentMonthIn.krem)}</td>
                                         <td style={{ background: '#fce8e8' }}>{formatKg(currentMonthIn.bs)}</td>
                                         <td style={{ background: '#e8fce8' }}>{formatKg(currentMonthIn.fresh)}</td>
-                                        <td style={{ fontWeight: 700 }}>{formatKg(currentMonthIn.total)}</td>
+                                        <td style={{ background: '#f8efd0' }}>{formatKg(currentMonthIn.rusak)}</td>
+                                        <td style={{ fontWeight: 600 }}>{formatKg(currentMonthIn.total_produksi)}</td>
+                                        <td style={{ fontWeight: 700, color: 'var(--green-600)' }}>{formatKg(currentMonthIn.total)}</td>
                                         <td>100%</td>
                                     </tr>
                                 </tfoot>
@@ -575,6 +590,9 @@ export default function StockTelur() {
                                         <th style={{ background: '#fffbeb' }}>🥚 Krem</th>
                                         <th style={{ background: '#fef2f2' }}>🔴 BS</th>
                                         <th style={{ background: '#f0fdf4' }}>🟢 Fresh</th>
+                                        <th style={{ background: '#f5eacb' }}>🟤 Rusak</th>
+                                        <th>Total Prod</th>
+                                        <th>Total Keseluruhan</th>
                                         <th style={{ background: '#fef2f2' }}>⬇ Keluar (KG)</th>
                                         <th>Nilai Jual</th>
                                         <th>Selisih</th>
@@ -594,6 +612,9 @@ export default function StockTelur() {
                                                 <td style={{ background: '#fffef5' }}>{day.masuk.krem > 0 ? formatKg(day.masuk.krem) : '-'}</td>
                                                 <td style={{ background: '#fff8f8' }}>{day.masuk.bs > 0 ? formatKg(day.masuk.bs) : '-'}</td>
                                                 <td style={{ background: '#f5fff8' }}>{day.masuk.fresh > 0 ? formatKg(day.masuk.fresh) : '-'}</td>
+                                                <td style={{ background: '#f5eacb' }}>{day.masuk.rusak > 0 ? formatKg(day.masuk.rusak) : '-'}</td>
+                                                <td style={{ fontWeight: 600 }}>{formatKg(day.masuk.total_produksi)}</td>
+                                                <td style={{ fontWeight: 700 }}>{formatKg(day.masuk.total)}</td>
                                                 <td style={{ fontWeight: 700, color: 'var(--red-500)', background: '#fef2f2' }}>
                                                     {day.keluar.total_kg > 0 ? `-${formatKg(day.keluar.total_kg)}` : '-'}
                                                 </td>
