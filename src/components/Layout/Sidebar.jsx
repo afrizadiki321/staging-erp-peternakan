@@ -106,6 +106,9 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
                     <LogOut size={16} />
                     <span>Keluar</span>
                 </button>
+                <div style={{ textAlign: 'center', fontSize: '0.68rem', color: 'var(--gray-400)', paddingTop: 10, borderTop: '1px solid var(--gray-100)', marginTop: 10 }}>
+                    © {new Date().getFullYear()} Dicky Afriza. All rights reserved.
+                </div>
             </div>
         </aside>
     );

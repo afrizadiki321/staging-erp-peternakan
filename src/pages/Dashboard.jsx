@@ -27,11 +27,12 @@ export default function Dashboard() {
     const [loading, setLoading] = useState(true);
 
     // Dynamic data
-    const [flocksData, setFlocksData] = useState([]);
+    const [kandangData, setKandangData] = useState([]);
     const [produksiData, setProduksiData] = useState([]);
     const [ransumData, setRansumData] = useState([]);
     const [jualBeliData, setJualBeliData] = useState([]);
     const [salesData, setSalesData] = useState([]);
+    const [salesItemsData, setSalesItemsData] = useState([]);
     const [purchasesData, setPurchasesData] = useState([]);
     const [pengeluaranLain, setPengeluaranLain] = useState([]);
 
@@ -39,21 +40,23 @@ export default function Dashboard() {
         if (!supabase) { setLoading(false); return; }
         try {
             setLoading(true);
-            const [flocksRes, prodRes, ransumRes, jbRes, salesRes, purchasesRes, pengeluaranRes] = await Promise.all([
-                supabase.from('flocks').select('*'),
+            const [kandangRes, prodRes, ransumRes, jbRes, salesRes, salesItemsRes, purchasesRes, pengeluaranRes] = await Promise.all([
+                supabase.from('kandang').select('*').eq('is_active', true),
                 supabase.from('produksi_harian').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
-                supabase.from('sales_orders').select('*').order('tanggal', { ascending: false }).limit(10),
+                supabase.from('sales_orders').select('*').order('tanggal', { ascending: false }),
+                supabase.from('sales_items').select('*'),
                 supabase.from('purchase_orders').select('*').order('tanggal', { ascending: false }).limit(10),
                 supabase.from('pengeluaran').select('*').order('tanggal', { ascending: false }),
             ]);
 
-            setFlocksData(flocksRes.data || []);
+            setKandangData(kandangRes.data || []);
             setProduksiData(prodRes.data || []);
             setRansumData(ransumRes.data || []);
             setJualBeliData(jbRes.data || []);
             setSalesData(salesRes.data || []);
+            setSalesItemsData(salesItemsRes.data || []);
             setPurchasesData(purchasesRes.data || []);
             setPengeluaranLain(pengeluaranRes.data || []);
         } catch (err) {
@@ -66,13 +69,48 @@ export default function Dashboard() {
     useEffect(() => { fetchAllData(); }, [fetchAllData]);
 
     // ===== CALCULATED STATS =====
-    const totalAyam = useMemo(() => flocksData.reduce((a, f) => a + (parseInt(f.jumlah) || 0), 0), [flocksData]);
+    // Total Ayam from kandang table (active kandang only)
+    const totalAyam = useMemo(() => kandangData.reduce((a, k) => a + (parseInt(k.jumlah) || 0), 0), [kandangData]);
+    const totalKandang = kandangData.length;
+
+    // Produksi Telur - latest day's production in KG
     const totalProduksi = useMemo(() => {
-        // Get latest day's production
-        if (produksiData.length === 0) return 0;
+        if (produksiData.length === 0) return { kg: 0, butir: 0, tanggal: '' };
         const latestDate = produksiData[produksiData.length - 1]?.tanggal;
-        return produksiData.filter(p => p.tanggal === latestDate).reduce((a, p) => a + (p.butir || 0), 0);
+        const latestData = produksiData.filter(p => p.tanggal === latestDate);
+        return {
+            kg: latestData.reduce((a, p) => a + (parseFloat(p.kg) || 0), 0),
+            butir: latestData.reduce((a, p) => a + (p.butir || 0), 0),
+            tanggal: latestDate
+        };
     }, [produksiData]);
+
+    // Stock Telur = total produksi KG - total terjual KG
+    const stockTelur = useMemo(() => {
+        // Total IN from produksi (all time)
+        const totalIn = produksiData.reduce((a, p) => {
+            const kgPutih = parseFloat(p.kg_putih) || 0;
+            const kgKrem = parseFloat(p.kg_krem) || 0;
+            const kgBs = parseFloat(p.kg_bs) || 0;
+            const kgFresh = parseFloat(p.kg_fresh) || 0;
+            return a + kgPutih + kgKrem + kgBs + kgFresh;
+        }, 0);
+
+        // Total OUT from sales (Lunas/Dikirim)
+        const completedSales = salesData.filter(s => ['Lunas', 'Dikirim'].includes(s.status));
+        const completedSalesIds = completedSales.map(s => s.id);
+        let salesOut = 0;
+        salesItemsData.forEach(item => {
+            if (completedSalesIds.includes(item.sales_order_id) && item.satuan === 'kg') {
+                salesOut += parseFloat(item.jumlah) || 0;
+            }
+        });
+
+        // Total OUT from finance_jual_beli
+        const jbOut = jualBeliData.reduce((a, j) => a + (parseFloat(j.jumlah) || 0), 0);
+
+        return Math.max(0, totalIn - salesOut - jbOut);
+    }, [produksiData, salesData, salesItemsData, jualBeliData]);
 
     const totalPendapatan = useMemo(() => {
         return jualBeliData.reduce((a, j) => a + ((j.jumlah || 0) * (j.h_jual || 0)), 0) +
@@ -109,10 +147,20 @@ export default function Dashboard() {
 
     const pendapatanBersih = totalPendapatan - totalPengeluaran;
 
+    // Mortalitas from actual production data (total deaths this month / total population)
     const mortalitas = useMemo(() => {
-        const vals = flocksData.map(f => parseFloat(f.mortalitas) || 0).filter(v => v > 0);
-        return vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '0';
-    }, [flocksData]);
+        const now = new Date();
+        const currentMonth = now.getMonth();
+        const currentYear = now.getFullYear();
+        const totalMati = produksiData
+            .filter(p => {
+                const d = new Date(p.tanggal + 'T00:00:00');
+                return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+            })
+            .reduce((a, p) => a + (p.mati || 0), 0);
+        if (totalAyam <= 0) return '0';
+        return ((totalMati / totalAyam) * 100).toFixed(1);
+    }, [produksiData, totalAyam]);
 
     // ===== PRODUCTION CHART DATA =====
     const productionChartData = useMemo(() => {
@@ -224,13 +272,13 @@ export default function Dashboard() {
     }, [jualBeliData, salesData, combinedRansumData, purchasesData, pengeluaranLain]);
 
     const stats = [
-        { label: 'Total Ayam', value: formatNumber(totalAyam), icon: Bird, color: 'green', change: `${flocksData.length} kandang`, up: true, route: '/ternak' },
-        { label: 'Produksi Telur', value: formatNumber(totalProduksi), icon: Egg, color: 'amber', change: produksiData.length > 0 ? 'Hari ini' : '-', up: true, route: '/produksi' },
-        { label: 'Stock Telur', value: '-', icon: Package, color: 'blue', change: 'Lihat stock', up: true, route: '/stock-telur' },
+        { label: 'Total Ayam', value: formatNumber(totalAyam), icon: Bird, color: 'green', change: `${totalKandang} kandang`, up: true, route: '/ternak' },
+        { label: 'Produksi Telur', value: totalProduksi.kg > 0 ? `${totalProduksi.kg.toFixed(1)} KG` : formatNumber(totalProduksi.butir), icon: Egg, color: 'amber', change: totalProduksi.tanggal ? `Terakhir: ${formatDateShort(totalProduksi.tanggal)}` : '-', up: true, route: '/produksi' },
+        { label: 'Stock Telur', value: `${stockTelur.toFixed(1)} KG`, icon: Package, color: stockTelur < 50 ? 'red' : 'blue', change: stockTelur < 50 ? '⚠ Stock rendah!' : 'Tersedia', up: stockTelur >= 50, route: '/stock-telur' },
         { label: 'Pendapatan Kotor', value: formatCurrency(totalPendapatan), icon: TrendingUp, color: 'purple', change: 'Total Pemasukan', up: true, route: '/keuangan-telur' },
         { label: 'Total Pengeluaran', value: formatCurrency(totalPengeluaran), icon: TrendingDown, color: 'red', change: 'Total Biaya & Pakan', up: false, route: '/pengeluaran' },
         { label: 'Pendapatan Bersih', value: formatCurrency(pendapatanBersih), icon: Activity, color: pendapatanBersih >= 0 ? 'green' : 'red', change: 'Profit Margin', up: pendapatanBersih >= 0, route: '/keuangan' },
-        { label: 'Mortalitas (Kematian)', value: mortalitas + '%', icon: AlertTriangle, color: 'orange', change: 'Dari populasi', up: parseFloat(mortalitas) < 2, route: '/ternak' },
+        { label: 'Mortalitas (Kematian)', value: mortalitas + '%', icon: AlertTriangle, color: parseFloat(mortalitas) >= 2 ? 'red' : 'orange', change: 'Bulan ini', up: parseFloat(mortalitas) < 2, route: '/ternak' },
     ];
 
     if (loading) {

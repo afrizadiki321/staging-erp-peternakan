@@ -17,7 +17,7 @@ export default function Reports() {
     const [activeReport, setActiveReport] = useState('produksi');
     const [loading, setLoading] = useState(true);
 
-    const [flocksData, setFlocksData] = useState([]);
+    const [kandangData, setKandangData] = useState([]);
     const [produksiData, setProduksiData] = useState([]);
     const [ransumData, setRansumData] = useState([]);
     const [jualBeliData, setJualBeliData] = useState([]);
@@ -29,8 +29,8 @@ export default function Reports() {
         if (!supabase) { setLoading(false); return; }
         try {
             setLoading(true);
-            const [flocksRes, prodRes, ransumRes, jbRes, plRes, salesRes, purchasesRes] = await Promise.all([
-                supabase.from('flocks').select('*'),
+            const [kandangRes, prodRes, ransumRes, jbRes, plRes, salesRes, purchasesRes] = await Promise.all([
+                supabase.from('kandang').select('*').eq('is_active', true),
                 supabase.from('produksi_harian').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
@@ -38,7 +38,7 @@ export default function Reports() {
                 supabase.from('sales_orders').select('*').order('tanggal', { ascending: true }),
                 supabase.from('purchase_orders').select('*').order('tanggal', { ascending: true }),
             ]);
-            setFlocksData(flocksRes.data || []);
+            setKandangData(kandangRes.data || []);
             setProduksiData(prodRes.data || []);
             setRansumData(ransumRes.data || []);
             setJualBeliData(jbRes.data || []);
@@ -107,13 +107,23 @@ export default function Reports() {
         return entries.sort((a, b) => (a.sort || '').localeCompare(b.sort || ''));
     }, [jualBeliData, salesData, ransumData, purchasesData, pengeluaranLain]);
 
-    // ===== FLOCK PIE CHART =====
+    // ===== FLOCK PIE CHART (using kandang + produksi) =====
     const produksiByKandang = useMemo(() => {
-        return flocksData.map(f => ({
-            name: f.kandang,
-            value: parseInt(f.produksi) || 0,
+        // Summarize production by kandang from produksi_harian
+        const map = {};
+        produksiData.forEach(p => {
+            const kid = p.kandang_id;
+            if (!kid) return;
+            if (!map[kid]) map[kid] = { butir: 0, kg: 0 };
+            map[kid].butir += p.butir || 0;
+            map[kid].kg += parseFloat(p.kg) || 0;
+        });
+        return kandangData.map(k => ({
+            name: k.nama,
+            value: map[k.id]?.butir || 0,
+            kg: map[k.id]?.kg || 0,
         })).filter(f => f.value > 0);
-    }, [flocksData]);
+    }, [kandangData, produksiData]);
 
     if (loading) {
         return (
@@ -151,9 +161,10 @@ export default function Reports() {
             csvContent += `\nTotal,${totP},${totE},${totP - totE}\n`;
         } else {
             filename = 'laporan_per_kandang.csv';
-            csvContent = 'Kandang,Strain,Populasi,Produksi (%),Mortalitas\n';
-            flocksData.forEach(f => {
-                csvContent += `${f.kandang},${f.strain},${f.jumlah},${f.produksi},${f.mortalitas}\n`;
+            csvContent = 'Kandang,Strain,Populasi,Total Produksi (butir)\n';
+            kandangData.forEach(k => {
+                const summary = produksiByKandang.find(p => p.name === k.nama);
+                csvContent += `${k.nama},${k.strain || '-'},${k.jumlah || 0},${summary?.value || 0}\n`;
             });
         }
 
@@ -352,23 +363,26 @@ export default function Reports() {
                         <div className="data-table-header">
                             <h3>Detail per Kandang</h3>
                         </div>
-                        {flocksData.length === 0 ? (
+                        {kandangData.length === 0 ? (
                             <div style={{ padding: 32, textAlign: 'center', color: 'var(--gray-400)' }}>Belum ada data kandang.</div>
                         ) : (
                             <table className="data-table">
                                 <thead>
-                                    <tr><th>Kandang</th><th>Strain</th><th>Populasi</th><th>Produksi</th><th>Mortalitas</th></tr>
+                                    <tr><th>Kandang</th><th>Strain</th><th>Populasi</th><th>Total Produksi</th><th>Status</th></tr>
                                 </thead>
                                 <tbody>
-                                    {flocksData.map(f => (
-                                        <tr key={f.id}>
-                                            <td style={{ fontWeight: 600 }}>{f.kandang}</td>
-                                            <td>{f.strain}</td>
-                                            <td>{formatNumber(parseInt(f.jumlah) || 0)}</td>
-                                            <td><span className={`badge ${parseInt(f.produksi) > 80 ? 'badge-green' : parseInt(f.produksi) > 50 ? 'badge-amber' : 'badge-red'}`}>{f.produksi}</span></td>
-                                            <td>{f.mortalitas}</td>
-                                        </tr>
-                                    ))}
+                                    {kandangData.map(k => {
+                                        const summary = produksiByKandang.find(p => p.name === k.nama);
+                                        return (
+                                            <tr key={k.id}>
+                                                <td style={{ fontWeight: 600 }}>{k.nama}</td>
+                                                <td>{k.strain || '-'}</td>
+                                                <td>{formatNumber(parseInt(k.jumlah) || 0)}</td>
+                                                <td>{formatNumber(summary?.value || 0)} butir</td>
+                                                <td><span className={`badge ${k.status === 'Aktif' ? 'badge-green' : k.status === 'Pullet' ? 'badge-blue' : 'badge-red'}`}>{k.status || 'Aktif'}</span></td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         )}

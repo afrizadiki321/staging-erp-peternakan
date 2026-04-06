@@ -8,11 +8,13 @@ import Purchases from './pages/Purchases';
 import Finance from './pages/Finance';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
-import StoreFront from './pages/Ecommerce/StoreFront';
-import Cart from './pages/Ecommerce/Cart';
-import OnlineOrders from './pages/Ecommerce/OnlineOrders';
+// [HIDDEN] E-Commerce imports
+// import StoreFront from './pages/Ecommerce/StoreFront';
+// import Cart from './pages/Ecommerce/Cart';
+// import OnlineOrders from './pages/Ecommerce/OnlineOrders';
 import Login from './pages/Login';
-import GuestStoreFront from './pages/Guest/GuestStoreFront';
+// [HIDDEN] E-Commerce guest
+// import GuestStoreFront from './pages/Guest/GuestStoreFront';
 import ProduksiKandang from './pages/ProduksiKandang';
 import PerTelur from './pages/PerTelur';
 import KeuanganTelur from './pages/KeuanganTelur';
@@ -26,7 +28,8 @@ function ProtectedRoute({ user, children }) {
 }
 
 function App() {
-    const [cart, setCart] = useState([]);
+    // [HIDDEN] E-Commerce cart state
+    // const [cart, setCart] = useState([]);
     const [user, setUser] = useState(null);
     const idleTimerRef = useRef(null);
     const autoLogoutMinutesRef = useRef(0);
@@ -110,7 +113,8 @@ function App() {
                 <Route path="/login" element={
                     user ? <Navigate to="/" replace /> : <Login onLogin={handleLogin} />
                 } />
-                <Route path="/shop" element={<GuestStoreFront />} />
+                {/* [HIDDEN] E-Commerce guest route */}
+                {/* <Route path="/shop" element={<GuestStoreFront />} /> */}
 
                 {/* Protected admin routes */}
                 <Route path="/" element={
@@ -130,9 +134,10 @@ function App() {
                     <Route path="keuangan" element={<Finance />} />
                     <Route path="laporan" element={<Reports />} />
                     <Route path="pengaturan" element={<Settings />} />
-                    <Route path="toko" element={<StoreFront cart={cart} setCart={setCart} />} />
-                    <Route path="keranjang" element={<Cart cart={cart} setCart={setCart} />} />
-                    <Route path="pesanan-online" element={<OnlineOrders />} />
+                    {/* [HIDDEN] E-Commerce routes */}
+                    {/* <Route path="toko" element={<StoreFront cart={cart} setCart={setCart} />} /> */}
+                    {/* <Route path="keranjang" element={<Cart cart={cart} setCart={setCart} />} /> */}
+                    {/* <Route path="pesanan-online" element={<OnlineOrders />} /> */}
                 </Route>
             </Routes>
         </BrowserRouter>

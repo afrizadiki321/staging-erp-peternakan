@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History, Edit2, Plus, Phone, Mail, UserCheck, UserX } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
+import JSZip from 'jszip';
+import { saveAs } from 'file-saver';
 
 // All Supabase tables to backup
 const BACKUP_TABLES = [
@@ -45,6 +49,7 @@ export default function Settings() {
     const [backupMessage, setBackupMessage] = useState('');
     const [backupLogs, setBackupLogs] = useState([]);
     const [importFile, setImportFile] = useState(null);
+    const [backupFormat, setBackupFormat] = useState('csv');
 
     // Security state
     const [securitySettings, setSecuritySettings] = useState({
@@ -259,14 +264,8 @@ export default function Settings() {
         setBackupMessage('Mempersiapkan export...');
 
         try {
-            const backupData = {
-                version: '2.1.0',
-                app: 'AyamKu ERP',
-                exported_at: new Date().toISOString(),
-                tables: {}
-            };
-
             let totalRecords = 0;
+            const allData = {};
 
             for (let i = 0; i < BACKUP_TABLES.length; i++) {
                 const table = BACKUP_TABLES[i];
@@ -276,36 +275,50 @@ export default function Settings() {
                 try {
                     const { data, error } = await supabase.from(table).select('*');
                     if (!error && data) {
-                        backupData.tables[table] = data;
+                        allData[table] = data;
                         totalRecords += data.length;
                     } else {
-                        backupData.tables[table] = [];
+                        allData[table] = [];
                     }
                 } catch {
-                    backupData.tables[table] = [];
+                    allData[table] = [];
                 }
             }
 
             setBackupProgress(95);
             setBackupMessage('Membuat file backup...');
 
-            const jsonStr = JSON.stringify(backupData, null, 2);
-            const blob = new Blob([jsonStr], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
             const dateStr = new Date().toISOString().split('T')[0];
-            a.href = url;
-            a.download = `ayamku_backup_${dateStr}.json`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            let rawSize = 0;
 
-            // Format file size
-            const sizeKB = (blob.size / 1024).toFixed(1);
-            const sizeStr = blob.size > 1048576 ? `${(blob.size / 1048576).toFixed(1)} MB` : `${sizeKB} KB`;
+            if (backupFormat === 'csv') {
+                const zip = new JSZip();
+                for (const table of BACKUP_TABLES) {
+                    if (allData[table] && allData[table].length > 0) {
+                        const csvStr = Papa.unparse(allData[table]);
+                        zip.file(`${table}.csv`, csvStr);
+                    }
+                }
+                const content = await zip.generateAsync({type: "blob"});
+                saveAs(content, `ayamku_backup_${dateStr}.zip`);
+                rawSize = content.size;
+            } else if (backupFormat === 'excel') {
+                const wb = XLSX.utils.book_new();
+                for (const table of BACKUP_TABLES) {
+                    if (allData[table] && allData[table].length > 0) {
+                        const ws = XLSX.utils.json_to_sheet(allData[table]);
+                        XLSX.utils.book_append_sheet(wb, ws, table.substring(0, 31));
+                    }
+                }
+                const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                const blob = new Blob([wbout], { type: 'application/octet-stream' });
+                saveAs(blob, `ayamku_backup_${dateStr}.xlsx`);
+                rawSize = blob.size;
+            }
 
-            // Log to Supabase
+            const sizeKB = (rawSize / 1024).toFixed(1);
+            const sizeStr = rawSize > 1048576 ? `${(rawSize / 1048576).toFixed(1)} MB` : `${sizeKB} KB`;
+
             if (supabase) {
                 await supabase.from('backup_logs').insert({
                     tipe: 'export',
@@ -313,17 +326,17 @@ export default function Settings() {
                     total_records: totalRecords,
                     tabel_count: BACKUP_TABLES.length,
                     status: 'success',
-                    keterangan: `Export ${BACKUP_TABLES.length} tabel, ${totalRecords} records`
+                    keterangan: `Export ${backupFormat.toUpperCase()} - ${BACKUP_TABLES.length} tabel`
                 });
                 await supabase.from('security_logs').insert({
                     action: 'export_data',
-                    detail: `Exported ${totalRecords} records from ${BACKUP_TABLES.length} tables (${sizeStr})`
+                    detail: `Exported ${totalRecords} records from ${BACKUP_TABLES.length} tables as ${backupFormat.toUpperCase()} (${sizeStr})`
                 });
             }
 
             setBackupProgress(100);
             setBackupStatus('success');
-            setBackupMessage(`Berhasil! ${totalRecords} data dari ${BACKUP_TABLES.length} tabel (${sizeStr})`);
+            setBackupMessage(`Berhasil! ${totalRecords} data (${sizeStr})`);
             loadBackupLogs();
 
         } catch (err) {
@@ -346,37 +359,59 @@ export default function Settings() {
         setBackupMessage('Membaca file backup...');
 
         try {
-            const text = await importFile.text();
-            const backupData = JSON.parse(text);
+            let backupDataTables = {};
+            const filename = importFile.name.toLowerCase();
 
-            // Validate
-            if (!backupData.app || !backupData.tables) {
-                throw new Error('Format file backup tidak valid');
+            if (backupFormat === 'csv' && filename.endsWith('.zip')) {
+                const jszip = new JSZip();
+                const zip = await jszip.loadAsync(importFile);
+                for (const zipFilename of Object.keys(zip.files)) {
+                    if (!zipFilename.endsWith('.csv')) continue;
+                    const table = zipFilename.replace('.csv', '');
+                    if (!BACKUP_TABLES.includes(table)) continue;
+
+                    const fileData = await zip.files[zipFilename].async("string");
+                    const result = Papa.parse(fileData, {header: true, skipEmptyLines: true});
+                    backupDataTables[table] = result.data;
+                }
+            } else if (backupFormat === 'excel' && (filename.endsWith('.xlsx') || filename.endsWith('.xls'))) {
+                const arrayBuffer = await importFile.arrayBuffer();
+                const wb = XLSX.read(arrayBuffer, {type: 'array'});
+                for (const sheetName of wb.SheetNames) {
+                    const table = BACKUP_TABLES.find(t => t.substring(0, 31) === sheetName);
+                    if (table) {
+                        const ws = wb.Sheets[sheetName];
+                        backupDataTables[table] = XLSX.utils.sheet_to_json(ws);
+                    }
+                }
+            } else {
+                throw new Error("Format file tidak didukung / tidak sesuai pilihan backupFormat.");
             }
 
-            const tables = Object.keys(backupData.tables);
+            const tables = Object.keys(backupDataTables);
+            if (tables.length === 0) {
+                throw new Error("Tidak ada data valid yang ditemukan dalam file ini.");
+            }
+
             let totalRecords = 0;
             let importedTables = 0;
 
             for (let i = 0; i < tables.length; i++) {
                 const table = tables[i];
-                const rows = backupData.tables[table];
+                const rows = backupDataTables[table];
 
                 setBackupMessage(`Mengimpor ${table} (${rows.length} data)...`);
                 setBackupProgress(Math.round(((i + 1) / tables.length) * 90));
 
                 if (rows.length > 0 && supabase) {
                     try {
-                        // Clean rows: remove id and created_at so Supabase generates them
                         const cleanRows = rows.map(row => {
                             const { id, created_at, ...rest } = row;
                             return rest;
                         });
 
-                        // Delete existing data first, then insert
                         await supabase.from(table).delete().neq('id', 0);
                         
-                        // Insert in batches of 100
                         for (let j = 0; j < cleanRows.length; j += 100) {
                             const batch = cleanRows.slice(j, j + 100);
                             await supabase.from(table).insert(batch);
@@ -390,7 +425,6 @@ export default function Settings() {
                 }
             }
 
-            // Log
             if (supabase) {
                 await supabase.from('backup_logs').insert({
                     tipe: 'import',
@@ -398,11 +432,11 @@ export default function Settings() {
                     total_records: totalRecords,
                     tabel_count: importedTables,
                     status: 'success',
-                    keterangan: `Import ${importedTables} tabel, ${totalRecords} records dari ${backupData.exported_at || 'unknown'}`
+                    keterangan: `Import ${backupFormat.toUpperCase()} - ${importedTables} tabel, ${totalRecords} records`
                 });
                 await supabase.from('security_logs').insert({
                     action: 'import_data',
-                    detail: `Imported ${totalRecords} records into ${importedTables} tables`
+                    detail: `Imported ${totalRecords} records into ${importedTables} tables from ${backupFormat.toUpperCase()}`
                 });
             }
 
@@ -775,9 +809,22 @@ export default function Settings() {
                                 <h4 style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                                     <Download size={16} /> Export Data
                                 </h4>
-                                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
-                                    Download seluruh data dari {BACKUP_TABLES.length} tabel dalam format JSON.
-                                </p>
+                                <div style={{ marginBottom: 14 }}>
+                                    <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 6 }}>Format File Backup:</label>
+                                    <div style={{ display: 'flex', gap: 12 }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', cursor: 'pointer' }}>
+                                            <input type="radio" name="format" value="csv" checked={backupFormat === 'csv'} onChange={() => setBackupFormat('csv')} />
+                                            CSV (ZIP Archive)
+                                        </label>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', cursor: 'pointer' }}>
+                                            <input type="radio" name="format" value="excel" checked={backupFormat === 'excel'} onChange={() => setBackupFormat('excel')} />
+                                            Excel (.xlsx)
+                                        </label>
+                                    </div>
+                                    <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 6 }}>
+                                        {backupFormat === 'csv' ? 'Mendownload file ZIP berisi file CSV terpisah untuk setiap tabel data.' : 'Mendownload satu file Excel dengan sheet yang berbeda untuk setiap tabel.'}
+                                    </p>
+                                </div>
                                 <button className="btn btn-primary" onClick={exportData}
                                     disabled={backupStatus === 'exporting' || backupStatus === 'importing'}
                                     style={{ width: '100%', justifyContent: 'center' }}>
@@ -798,7 +845,7 @@ export default function Settings() {
                                     <Upload size={16} /> Import Data
                                 </h4>
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
-                                    Restore data dari file backup JSON yang sudah di-export sebelumnya.
+                                    Restore data dari file backup ({backupFormat === 'csv' ? '.zip' : '.xlsx'}).
                                 </p>
 
                                 {/* File Drop Zone */}
@@ -806,7 +853,7 @@ export default function Settings() {
                                     <input
                                         id="backup-file-input"
                                         type="file"
-                                        accept=".json"
+                                        accept={backupFormat === 'csv' ? ".zip" : ".xlsx,.xls"}
                                         style={{ display: 'none' }}
                                         onChange={e => {
                                             if (e.target.files[0]) setImportFile(e.target.files[0]);
@@ -829,7 +876,7 @@ export default function Settings() {
                                     ) : (
                                         <div style={{ textAlign: 'center' }}>
                                             <Upload size={24} style={{ color: 'var(--gray-400)', marginBottom: 6 }} />
-                                            <div style={{ fontSize: '0.85rem', fontWeight: 500 }}>Pilih file backup (.json)</div>
+                                            <div style={{ fontSize: '0.85rem', fontWeight: 500 }}>Pilih file backup ({backupFormat === 'csv' ? '.zip' : '.xlsx'})</div>
                                             <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Klik untuk memilih file</div>
                                         </div>
                                     )}

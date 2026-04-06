@@ -19,35 +19,113 @@ export default function Login({ onLogin }) {
         // Simulate authentication delay
         await new Promise(r => setTimeout(r, 800));
 
-        // Check password from Supabase if available
-        let adminPassword = 'admin123';
         if (supabase) {
             try {
-                const { data } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
-                if (data && data.value) {
-                    adminPassword = data.value;
-                }
-            } catch (err) {
-                // Fallback to default if table doesn't exist yet
-            }
-        }
+                // Try to find user by email in users table
+                const { data: usersFound, error: userError } = await supabase
+                    .from('users')
+                    .select('*')
+                    .ilike('email', email.trim());
+                
+                const userData = (!userError && usersFound && usersFound.length > 0) ? usersFound[0] : null;
 
-        if (email === 'admin@ayamku.com' && password === adminPassword) {
-            // Log login to security_logs
-            if (supabase) {
-                try {
-                    await supabase.from('security_logs').insert({
-                        action: 'login',
-                        detail: `Login berhasil sebagai ${email}`,
-                        user_agent: navigator.userAgent
+                if (!userError && userData) {
+                    // User found in database
+                    // Check if user is active
+                    if (userData.is_active === false) {
+                        setError('Akun Anda sudah dinonaktifkan. Hubungi administrator.');
+                        setIsLoading(false);
+                        return;
+                    }
+
+                    // Check password (if password column exists)
+                    if (userData.password !== undefined && userData.password !== null) {
+                        if (userData.password !== password) {
+                            setError('Password salah.');
+                            setIsLoading(false);
+                            return;
+                        }
+                    } else {
+                        // Password column not migrated yet, check against admin_password from app_settings
+                        try {
+                            const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
+                            const adminPassword = pwData?.value || 'admin123';
+                            if (password !== adminPassword) {
+                                setError('Password salah.');
+                                setIsLoading(false);
+                                return;
+                            }
+                        } catch (e) {
+                            // If app_settings also fails, accept default password
+                            if (password !== 'admin123') {
+                                setError('Password salah.');
+                                setIsLoading(false);
+                                return;
+                            }
+                        }
+                    }
+
+                    // Login success! Log it
+                    try {
+                        await supabase.from('security_logs').insert({
+                            action: 'login',
+                            detail: `Login berhasil sebagai ${userData.name} (${userData.role}) - ${email}`,
+                            user_agent: navigator.userAgent
+                        });
+                    } catch (err) { /* ignore */ }
+
+                    onLogin({ 
+                        id: userData.id,
+                        name: userData.name, 
+                        role: userData.role, 
+                        email: userData.email,
+                        phone: userData.phone
                     });
-                } catch (err) { /* ignore if table doesn't exist */ }
+                    navigate('/');
+                    return;
+                }
+
+                // User not found in users table, try legacy admin login
+                let adminPassword = 'admin123';
+                try {
+                    const { data } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
+                    if (data?.value) adminPassword = data.value;
+                } catch (e) { /* use default */ }
+
+                if (email === 'admin@ayamku.com' && password === adminPassword) {
+                    try {
+                        await supabase.from('security_logs').insert({
+                            action: 'login',
+                            detail: `Login berhasil sebagai admin@ayamku.com (legacy)`,
+                            user_agent: navigator.userAgent
+                        });
+                    } catch (err) { /* ignore */ }
+                    onLogin({ name: 'Dicky Peternak', role: 'Administrator', email });
+                    navigate('/');
+                    return;
+                }
+
+                setError('Email atau password salah.');
+                setIsLoading(false);
+            } catch (err) {
+                // Complete failure - try legacy admin login
+                if (email === 'admin@ayamku.com' && password === 'admin123') {
+                    onLogin({ name: 'Administrator', role: 'Administrator', email });
+                    navigate('/');
+                } else {
+                    setError('Email atau password salah.');
+                    setIsLoading(false);
+                }
             }
-            onLogin({ name: 'Dicky Peternak', role: 'Administrator', email });
-            navigate('/');
         } else {
-            setError('Email atau password salah.');
-            setIsLoading(false);
+            // Fallback tanpa Supabase
+            if (email === 'admin@ayamku.com' && password === 'admin123') {
+                onLogin({ name: 'Administrator', role: 'Administrator', email });
+                navigate('/');
+            } else {
+                setError('Email atau password salah.');
+                setIsLoading(false);
+            }
         }
     };
 
@@ -74,7 +152,7 @@ export default function Login({ onLogin }) {
                             <h1>AyamKu ERP</h1>
                         </div>
                         <h2>Kelola Peternakan Anda dengan Mudah & Modern</h2>
-                        <p>Sistem manajemen peternakan terintegrasi dengan fitur lengkap: manajemen ternak, inventori, penjualan, keuangan, dan toko online.</p>
+                        <p>Sistem manajemen peternakan terintegrasi dengan fitur lengkap: manajemen ternak, inventori, penjualan, dan keuangan.</p>
 
                         <div className="branding-features">
                             <div className="branding-feature">
@@ -85,10 +163,12 @@ export default function Login({ onLogin }) {
                                 <div className="feature-dot"></div>
                                 <span>Manajemen Ternak & Inventory</span>
                             </div>
+                            {/* [HIDDEN] E-Commerce feature
                             <div className="branding-feature">
                                 <div className="feature-dot"></div>
                                 <span>E-Commerce & Toko Online</span>
                             </div>
+                            */}
                             <div className="branding-feature">
                                 <div className="feature-dot"></div>
                                 <span>Laporan Keuangan Lengkap</span>
@@ -124,7 +204,7 @@ export default function Login({ onLogin }) {
                                 <span>AyamKu ERP</span>
                             </div>
                             <h2>Selamat Datang! 👋</h2>
-                            <p>Masuk ke akun administrator Anda</p>
+                            <p>Masuk ke akun Anda</p>
                         </div>
 
                         <form onSubmit={handleSubmit} className="login-form">
@@ -183,6 +263,7 @@ export default function Login({ onLogin }) {
                                 <a href="#" className="login-forgot">Lupa password?</a>
                             </div>
 
+
                             <button
                                 type="submit"
                                 className={`login-submit ${isLoading ? 'loading' : ''}`}
@@ -199,21 +280,22 @@ export default function Login({ onLogin }) {
                             </button>
                         </form>
 
-                        <div className="login-divider">
-                            <span>atau</span>
-                        </div>
-
-                        <button
+                        {/* [HIDDEN] E-Commerce guest button */}
+                        {/* <button
                             className="login-guest-btn"
                             onClick={() => navigate('/shop')}
                         >
                             🛒 Kunjungi Toko Online (Guest)
-                        </button>
+                        </button> */}
 
                         <div className="login-demo-info">
-                            <p><strong>Demo Account:</strong></p>
-                            <p>Email: <code>admin@ayamku.com</code></p>
-                            <p>Password: <code>admin123</code></p>
+                            <p><strong>Akun Tersedia:</strong></p>
+                            <div style={{ fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
+                                <p>👤 <code>dicky@ayamsejahtera.co.id</code> <span style={{ color: '#a78bfa' }}>(Admin)</span></p>
+                                <p>👤 <code>budi@ayamsejahtera.co.id</code> <span style={{ color: '#60a5fa' }}>(Operator)</span></p>
+                                <p>👤 <code>siti@ayamsejahtera.co.id</code> <span style={{ color: '#34d399' }}>(Kasir)</span></p>
+                                <p>👤 <code>dedi@ayamsejahtera.co.id</code> <span style={{ color: '#fb923c' }}>(Petugas)</span></p>
+                            </div>
                         </div>
                     </div>
                 </div>
