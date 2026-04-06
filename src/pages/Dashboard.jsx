@@ -97,8 +97,7 @@ export default function Dashboard() {
             const kgKrem = parseFloat(p.kg_krem) || 0;
             const kgBs = parseFloat(p.kg_bs) || 0;
             const kgFresh = parseFloat(p.kg_fresh) || 0;
-            const kgRusak = parseFloat(p.kg_rusak) || 0;
-            return a + kgPutih + kgKrem + kgBs + kgFresh + kgRusak;
+            return a + kgPutih + kgKrem + kgBs + kgFresh;
         }, 0);
 
         // Total OUT from sales (Lunas/Dikirim)

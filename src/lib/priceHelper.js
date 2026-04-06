@@ -109,7 +109,7 @@ export async function loadKandangListAsync() {
 export async function loadEggEntriesAsync(kandangList) {
     if (!supabase || !kandangList || kandangList.length === 0) return {};
 
-    const { data, error } = await supabase.from('egg_entries').select('*').order('tanggal');
+    const { data, error } = await supabase.from('produksi_harian').select('*').order('tanggal');
     if (error || !data) return {};
 
     // Group by kandang_id and month
@@ -123,10 +123,10 @@ export async function loadEggEntriesAsync(kandangList) {
         entries[kId][m].push({
             id: row.id,
             tanggal: row.tanggal,
-            putih: parseFloat(row.putih) || 0,
-            krem: parseFloat(row.krem) || 0,
-            bs: parseFloat(row.bs) || 0,
-            fresh: parseFloat(row.fresh) || 0,
+            putih: parseFloat(row.kg_putih) || 0,
+            krem: parseFloat(row.kg_krem) || 0,
+            bs: parseFloat(row.kg_bs) || 0,
+            fresh: parseFloat(row.kg_fresh) || 0,
         });
     });
     return entries;

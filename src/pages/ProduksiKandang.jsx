@@ -421,7 +421,7 @@ export default function ProduksiKandang() {
                         <div className="stat-label">Total Keseluruhan KG</div>
                         <div className="stat-value">{totalKg.toFixed(1)}</div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2, lineHeight: 1.4 }}>
-                            Produksi {totalProduksiKg.toFixed(1)} (⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)}) | 🟤Rusak {totalKgRusak.toFixed(1)}
+                            ⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)} | 🟤Rusak {totalKgRusak.toFixed(1)}
                         </div>
                     </div>
                 </div>
@@ -480,7 +480,7 @@ export default function ProduksiKandang() {
                                 <th style={{background:'#fef2f2'}}>🔴 BS</th>
                                 <th style={{background:'#f0fdf4'}}>🟢 Fresh</th>
                                 <th style={{background:'#f5eacb'}}>🟤 Rusak</th>
-                                <th>Total Prod</th><th>Total Ksl</th><th>Ransum</th>
+                                <th>Total Keseluruhan</th><th>Ransum</th>
                                 <th>% HD</th><th>KG/1000</th><th>G/Butir</th><th>FCR</th><th>Aksi</th>
                             </tr>
                         </thead>
@@ -513,7 +513,6 @@ export default function ProduksiKandang() {
                                         <td style={{background:'#fff8f8'}}>{(row.kg_bs || 0).toFixed(1)}</td>
                                         <td style={{background:'#f0fdf4'}}>{(row.kg_fresh || 0).toFixed(1)}</td>
                                         <td style={{background:'#f5eacb'}}>{(row.kg_rusak || 0).toFixed(1)}</td>
-                                        <td style={{fontWeight:600}}>{row.total_produksi?.toFixed ? row.total_produksi.toFixed(2) : row.total_produksi}</td>
                                         <td style={{fontWeight:700, color: 'var(--primary-600)'}}>{row.kg.toFixed ? row.kg.toFixed(2) : row.kg}</td>
                                         <td>{row.ransum}</td>
                                         <td>{row.hd}</td>
@@ -611,16 +610,12 @@ export default function ProduksiKandang() {
                                 </div>
                             </div>
                             <div style={{ padding: '12px 16px', background: 'var(--gray-50)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total Produksi (Putih+Krem+BS+Fresh):</span>
-                                    <span style={{ fontWeight: 600 }}>{calcTotalProduksi(rowForm).toFixed(2)} kg</span>
-                                </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total Keseluruhan (termasuk Rusak):</span>
+                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total Keseluruhan KG:</span>
                                     <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--primary-600)' }}>{calcTotalKg(rowForm).toFixed(2)} kg</span>
                                 </div>
                                 <div style={{ fontSize: '0.78rem', color: 'var(--gray-400)' }}>
-                                    💡 %HD, KG/1000, G/Butir, dan FCR dihitung otomatis dari data di atas (menggunakan Total Keseluruhan).
+                                    💡 %HD, KG/1000, G/Butir, dan FCR dihitung otomatis dari total keseluruhan telur di atas.
                                 </div>
                             </div>
                         </div>

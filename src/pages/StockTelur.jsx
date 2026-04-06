@@ -511,7 +511,6 @@ export default function StockTelur() {
                                         <th style={{ background: '#fef2f2' }}>🔴 BS</th>
                                         <th style={{ background: '#f0fdf4' }}>🟢 Fresh</th>
                                         <th style={{ background: '#f5eacb' }}>🟤 Rusak (SO)</th>
-                                        <th>Total Produksi</th>
                                         <th>Total Keseluruhan</th>
                                         <th>% Kontribusi</th>
                                     </tr>
@@ -526,7 +525,6 @@ export default function StockTelur() {
                                             <td style={{ background: '#fff8f8' }}>{formatKg(k.bs)}</td>
                                             <td style={{ background: '#f5fff8' }}>{formatKg(k.fresh)}</td>
                                             <td style={{ background: '#f5eacb' }}>{formatKg(k.rusak)}</td>
-                                            <td style={{ fontWeight: 600 }}>{formatKg(k.total_produksi)}</td>
                                             <td style={{ fontWeight: 700, color: 'var(--green-600)' }}>{formatKg(k.total)}</td>
                                             <td>
                                                 <div className="progress-cell">
@@ -552,8 +550,6 @@ export default function StockTelur() {
                                         <td style={{ background: '#fce8e8' }}>{formatKg(currentMonthIn.bs)}</td>
                                         <td style={{ background: '#e8fce8' }}>{formatKg(currentMonthIn.fresh)}</td>
                                         <td style={{ background: '#f8efd0' }}>{formatKg(currentMonthIn.rusak)}</td>
-                                        <td style={{ fontWeight: 600 }}>{formatKg(currentMonthIn.total_produksi)}</td>
-                                        <td style={{ fontWeight: 700, color: 'var(--green-600)' }}>{formatKg(currentMonthIn.total)}</td>
                                         <td>100%</td>
                                     </tr>
                                 </tfoot>
@@ -591,7 +587,6 @@ export default function StockTelur() {
                                         <th style={{ background: '#fef2f2' }}>🔴 BS</th>
                                         <th style={{ background: '#f0fdf4' }}>🟢 Fresh</th>
                                         <th style={{ background: '#f5eacb' }}>🟤 Rusak</th>
-                                        <th>Total Prod</th>
                                         <th>Total Keseluruhan</th>
                                         <th style={{ background: '#fef2f2' }}>⬇ Keluar (KG)</th>
                                         <th>Nilai Jual</th>
@@ -613,7 +608,6 @@ export default function StockTelur() {
                                                 <td style={{ background: '#fff8f8' }}>{day.masuk.bs > 0 ? formatKg(day.masuk.bs) : '-'}</td>
                                                 <td style={{ background: '#f5fff8' }}>{day.masuk.fresh > 0 ? formatKg(day.masuk.fresh) : '-'}</td>
                                                 <td style={{ background: '#f5eacb' }}>{day.masuk.rusak > 0 ? formatKg(day.masuk.rusak) : '-'}</td>
-                                                <td style={{ fontWeight: 600 }}>{formatKg(day.masuk.total_produksi)}</td>
                                                 <td style={{ fontWeight: 700 }}>{formatKg(day.masuk.total)}</td>
                                                 <td style={{ fontWeight: 700, color: 'var(--red-500)', background: '#fef2f2' }}>
                                                     {day.keluar.total_kg > 0 ? `-${formatKg(day.keluar.total_kg)}` : '-'}
@@ -639,6 +633,8 @@ export default function StockTelur() {
                                         <td style={{ background: '#fef9e0' }}>{formatKg(currentMonthIn.krem)}</td>
                                         <td style={{ background: '#fce8e8' }}>{formatKg(currentMonthIn.bs)}</td>
                                         <td style={{ background: '#e8fce8' }}>{formatKg(currentMonthIn.fresh)}</td>
+                                        <td style={{ background: '#f8efd0' }}>{formatKg(currentMonthIn.rusak)}</td>
+                                        <td style={{ fontWeight: 700 }}>{formatKg(currentMonthIn.total)}</td>
                                         <td style={{ color: 'var(--red-500)', background: '#fce8e8' }}>-{formatKg(currentMonthOut.total_kg)}</td>
                                         <td style={{ fontWeight: 700 }}>{formatCurrency(currentMonthOut.total_rp)}</td>
                                         <td style={{
