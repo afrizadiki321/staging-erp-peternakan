@@ -8,7 +8,7 @@ import {
     AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell
 } from 'recharts';
-import { formatCurrency } from '../data/mockData';
+import { formatCurrency, formatNumber } from '../data/mockData';
 import { supabase } from '../lib/supabaseClient';
 
 function formatDateShort(dateStr) {
@@ -32,6 +32,7 @@ export default function Finance() {
     const [jualBeliData, setJualBeliData] = useState([]);
     const [pengeluaranLain, setPengeluaranLain] = useState([]);
     const [produksiData, setProduksiData] = useState([]);
+    const [salesOrders, setSalesOrders] = useState([]);
     const [saldo, setSaldo] = useState(0);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -58,16 +59,19 @@ export default function Finance() {
         }
         try {
             setLoading(true);
-            const [ransumRes, jualBeliRes, pengeluaranRes, settingsRes, produksiRes] = await Promise.all([
+            const [ransumRes, jualBeliRes, pengeluaranRes, settingsRes, produksiRes, salesRes] = await Promise.all([
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
                 supabase.from('pengeluaran').select('*').order('tanggal', { ascending: false }),
                 supabase.from('finance_settings').select('*').eq('key', 'saldo').single(),
-                supabase.from('produksi_harian').select('tanggal, pakan, kandang_id')
+                supabase.from('produksi_harian').select('tanggal, pakan, kandang_id'),
+                supabase.from('sales_orders').select('*').order('tanggal', { ascending: true })
             ]);
             if (ransumRes.error) throw ransumRes.error;
-            if (jualBeliRes.error) throw jualBeliRes.error;
-            // pengeluaran table might not exist yet, handle gracefully
+            // jualBeli and pengeluaran tables might not exist, handle gracefully
+            if (jualBeliRes.error && jualBeliRes.error.code !== '42P01') {
+                console.warn('finance_jual_beli error:', jualBeliRes.error.message);
+            }
             if (pengeluaranRes.error && pengeluaranRes.error.code !== 'PGRST116') {
                 console.warn('Pengeluaran table not found, run supabase_pengeluaran.sql');
             }
@@ -76,6 +80,7 @@ export default function Finance() {
             setJualBeliData((jualBeliRes.data || []).map(r => ({ ...r, hJual: r.h_jual })));
             setPengeluaranLain(pengeluaranRes.data || []);
             setProduksiData(produksiRes.data || []);
+            setSalesOrders(salesRes.data || []);
             setSaldo(settingsRes.data ? parseInt(settingsRes.data.value) || 0 : 0);
         } catch (err) {
             console.error('Error fetching finance data:', err.message);
@@ -113,7 +118,14 @@ export default function Finance() {
     const totalJualBeli = useMemo(() => jualBeliData.reduce((s, r) => s + (r.jumlah * (r.hJual || r.h_jual || 0)), 0), [jualBeliData]);
     const totalPengeluaranLain = useMemo(() => pengeluaranLain.reduce((s, r) => s + ((r.jumlah || 1) * (r.biaya || r.nominal || 0)), 0), [pengeluaranLain]);
 
-    const pemasukanTelor = totalJualBeli;
+    // Pemasukan dari sales_orders (status Lunas/Dikirim) + finance_jual_beli
+    const totalSalesOrders = useMemo(() => {
+        return salesOrders
+            .filter(s => ['Lunas', 'Dikirim'].includes(s.status))
+            .reduce((s, o) => s + (o.total || 0), 0);
+    }, [salesOrders]);
+
+    const pemasukanTelor = totalJualBeli + totalSalesOrders;
     const totalPemasukan = saldo + pemasukanTelor;
     const totalPengeluaran = totalRansum + totalPengeluaranLain;
     const totalKeuangan = totalPemasukan - totalPengeluaran;
@@ -122,11 +134,19 @@ export default function Finance() {
     // ===== CHART DATA - built from real data =====
     const arusKasChart = useMemo(() => {
         const monthMap = {};
+        // Pemasukan dari finance_jual_beli
         jualBeliData.forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
             const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pemasukan: 0, pengeluaran: 0 };
             monthMap[key].pemasukan += r.jumlah * (r.hJual || r.h_jual || 0);
+        });
+        // Pemasukan dari sales_orders (Lunas/Dikirim)
+        salesOrders.filter(s => ['Lunas', 'Dikirim'].includes(s.status)).forEach(s => {
+            const d = new Date(s.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pemasukan: 0, pengeluaran: 0 };
+            monthMap[key].pemasukan += s.total || 0;
         });
         combinedRansumData.forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
@@ -144,7 +164,7 @@ export default function Finance() {
             }
         });
         return Object.values(monthMap);
-    }, [jualBeliData, ransumData, pengeluaranLain]);
+    }, [jualBeliData, salesOrders, ransumData, pengeluaranLain]);
 
     const penjualanPerNamaChart = useMemo(() => {
         const nameMap = {};
@@ -152,8 +172,14 @@ export default function Finance() {
             if (!nameMap[r.nama]) nameMap[r.nama] = 0;
             nameMap[r.nama] += r.jumlah * (r.hJual || r.h_jual || 0);
         });
+        // Tambahkan dari sales_orders
+        salesOrders.filter(s => ['Lunas', 'Dikirim'].includes(s.status)).forEach(s => {
+            const nama = s.pelanggan || 'Tanpa Nama';
+            if (!nameMap[nama]) nameMap[nama] = 0;
+            nameMap[nama] += s.total || 0;
+        });
         return Object.entries(nameMap).map(([name, value]) => ({ name, value }));
-    }, [jualBeliData]);
+    }, [jualBeliData, salesOrders]);
 
     const ransumHarianChart = useMemo(() => {
         return ransumData.slice(-14).map(r => ({
@@ -173,6 +199,17 @@ export default function Finance() {
                 jumlah: r.jumlah * (r.hJual || r.h_jual || 0),
                 tipe: 'masuk',
                 sortDate: r.tanggal,
+            });
+        });
+        // Sales orders (dari modul Penjualan)
+        salesOrders.filter(s => ['Lunas', 'Dikirim'].includes(s.status)).slice(-5).forEach(s => {
+            items.push({
+                id: 'so-' + s.id,
+                deskripsi: `Penjualan ${s.no_invoice} - ${s.pelanggan}`,
+                tanggal: formatDateShort(s.tanggal),
+                jumlah: s.total || 0,
+                tipe: 'masuk',
+                sortDate: s.tanggal,
             });
         });
         combinedRansumData.slice(-5).forEach(r => {
@@ -197,7 +234,7 @@ export default function Finance() {
             });
         });
         return items.sort((a, b) => (b.sortDate || '').localeCompare(a.sortDate || '')).slice(0, 8);
-    }, [jualBeliData, ransumData, pengeluaranLain]);
+    }, [jualBeliData, salesOrders, ransumData, pengeluaranLain]);
 
     // ===== RANSUM CRUD =====
     const openAddRansum = () => {
@@ -405,8 +442,8 @@ export default function Finance() {
                     <div className="stat-icon purple"><CreditCard size={22} /></div>
                     <div className="stat-content">
                         <div className="stat-label">Transaksi Tercatat</div>
-                        <div className="stat-value">{ransumData.length + jualBeliData.length}</div>
-                        <span className="stat-change up"><ArrowUpRight size={13} /> Ransum + Jual Beli</span>
+                        <div className="stat-value">{ransumData.length + jualBeliData.length + salesOrders.filter(s => ['Lunas', 'Dikirim'].includes(s.status)).length}</div>
+                        <span className="stat-change up"><ArrowUpRight size={13} /> Ransum + Penjualan</span>
                     </div>
                 </div>
                 <div className="stat-card amber">
@@ -420,9 +457,9 @@ export default function Finance() {
                 <div className="stat-card green">
                     <div className="stat-icon green"><DollarSign size={22} /></div>
                     <div className="stat-content">
-                        <div className="stat-label">Total Jual Beli</div>
-                        <div className="stat-value">{formatCurrency(totalJualBeli)}</div>
-                        <span className="stat-change up"><ArrowUpRight size={13} /> {jualBeliData.length} transaksi</span>
+                        <div className="stat-label">Total Penjualan</div>
+                        <div className="stat-value">{formatCurrency(pemasukanTelor)}</div>
+                        <span className="stat-change up"><ArrowUpRight size={13} /> {jualBeliData.length + salesOrders.filter(s => ['Lunas', 'Dikirim'].includes(s.status)).length} transaksi</span>
                     </div>
                 </div>
             </div>

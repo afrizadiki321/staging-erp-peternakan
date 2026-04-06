@@ -40,6 +40,7 @@ export default function PerTelur() {
     const [entryForm, setEntryForm] = useState({ ...emptyEntry });
 
     // ===== LOAD DATA FROM SUPABASE =====
+    // Now reads from produksi_harian (kg_putih, kg_krem, kg_bs, kg_fresh) as single source of truth
     const loadAllData = useCallback(async () => {
         setLoading(true);
         const [kandangs, prices] = await Promise.all([
@@ -49,9 +50,9 @@ export default function PerTelur() {
         setKandangList(kandangs);
         setDailyPrices(prices);
 
-        // Load egg entries
+        // Load egg data from produksi_harian
         if (supabase && kandangs.length > 0) {
-            const { data, error } = await supabase.from('egg_entries').select('*').order('tanggal');
+            const { data, error } = await supabase.from('produksi_harian').select('*').order('tanggal');
             if (!error && data) {
                 const entries = {};
                 data.forEach(row => {
@@ -63,66 +64,17 @@ export default function PerTelur() {
                     entries[kId][m].push({
                         id: row.id,
                         tanggal: row.tanggal,
-                        putih: parseFloat(row.putih) || 0,
-                        krem: parseFloat(row.krem) || 0,
-                        bs: parseFloat(row.bs) || 0,
-                        fresh: parseFloat(row.fresh) || 0,
+                        putih: parseFloat(row.kg_putih) || 0,
+                        krem: parseFloat(row.kg_krem) || 0,
+                        bs: parseFloat(row.kg_bs) || 0,
+                        fresh: parseFloat(row.kg_fresh) || 0,
                     });
                 });
-
-                // If empty, seed sample data
-                if (data.length === 0 && kandangs.length > 0) {
-                    await seedSampleEggData(kandangs.slice(0, 3));
-                    // Reload
-                    const { data: newData } = await supabase.from('egg_entries').select('*').order('tanggal');
-                    if (newData) {
-                        newData.forEach(row => {
-                            const kId = row.kandang_id;
-                            const d = new Date(row.tanggal);
-                            const m = d.getMonth();
-                            if (!entries[kId]) entries[kId] = {};
-                            if (!entries[kId][m]) entries[kId][m] = [];
-                            entries[kId][m].push({
-                                id: row.id,
-                                tanggal: row.tanggal,
-                                putih: parseFloat(row.putih) || 0,
-                                krem: parseFloat(row.krem) || 0,
-                                bs: parseFloat(row.bs) || 0,
-                                fresh: parseFloat(row.fresh) || 0,
-                            });
-                        });
-                    }
-                }
                 setEggEntries(entries);
             }
         }
         setLoading(false);
     }, []);
-
-    const seedSampleEggData = async (kandangs) => {
-        if (!supabase) return;
-        const rows = [];
-        for (const k of kandangs) {
-            for (let m = 0; m < 3; m++) {
-                const daysInMonth = new Date(TAHUN_DEFAULT, m + 1, 0).getDate();
-                for (let d = 1; d <= Math.min(daysInMonth, 5); d++) {
-                    rows.push({
-                        kandang_id: k.id,
-                        tanggal: `${TAHUN_DEFAULT}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
-                        putih: parseFloat((15 + Math.random() * 15).toFixed(1)),
-                        krem: parseFloat((12 + Math.random() * 10).toFixed(1)),
-                        bs: parseFloat((1 + Math.random() * 3).toFixed(1)),
-                        fresh: parseFloat((8 + Math.random() * 8).toFixed(1)),
-                    });
-                }
-            }
-        }
-        if (rows.length > 0) {
-            for (let i = 0; i < rows.length; i += 50) {
-                await supabase.from('egg_entries').insert(rows.slice(i, i + 50));
-            }
-        }
-    };
 
     useEffect(() => { loadAllData(); }, [loadAllData]);
 
@@ -191,23 +143,44 @@ export default function PerTelur() {
 
     const addEntry = async () => {
         if (!currentKandang || !supabase) return;
-        const { data, error } = await supabase.from('egg_entries').insert({
-            kandang_id: currentKandang.id,
-            tanggal: entryForm.tanggal,
-            putih: parseFloat(entryForm.putih) || 0,
-            krem: parseFloat(entryForm.krem) || 0,
-            bs: parseFloat(entryForm.bs) || 0,
-            fresh: parseFloat(entryForm.fresh) || 0,
-        }).select();
+        const putih = parseFloat(entryForm.putih) || 0;
+        const krem = parseFloat(entryForm.krem) || 0;
+        const bs = parseFloat(entryForm.bs) || 0;
+        const fresh = parseFloat(entryForm.fresh) || 0;
+        const totalKg = putih + krem + bs + fresh;
 
-        if (!error && data) {
+        // Check if produksi_harian row exists for this kandang+date
+        const { data: existing } = await supabase.from('produksi_harian')
+            .select('id')
+            .eq('kandang_id', currentKandang.id)
+            .eq('tanggal', entryForm.tanggal)
+            .maybeSingle();
+
+        let result;
+        if (existing) {
+            // Update existing row
+            result = await supabase.from('produksi_harian').update({
+                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: fresh, kg: totalKg
+            }).eq('id', existing.id).select();
+        } else {
+            // Insert new row
+            result = await supabase.from('produksi_harian').insert({
+                kandang_id: currentKandang.id,
+                tanggal: entryForm.tanggal,
+                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: fresh, kg: totalKg,
+                butir: 0, pakan: 0, mati: 0, afkir: 0
+            }).select();
+        }
+
+        const { data, error } = result;
+        if (!error && data && data.length > 0) {
             const newEntry = {
                 id: data[0].id,
                 tanggal: data[0].tanggal,
-                putih: parseFloat(data[0].putih) || 0,
-                krem: parseFloat(data[0].krem) || 0,
-                bs: parseFloat(data[0].bs) || 0,
-                fresh: parseFloat(data[0].fresh) || 0,
+                putih: parseFloat(data[0].kg_putih) || 0,
+                krem: parseFloat(data[0].kg_krem) || 0,
+                bs: parseFloat(data[0].kg_bs) || 0,
+                fresh: parseFloat(data[0].kg_fresh) || 0,
             };
             setEggEntries(prev => {
                 const newData = { ...prev };
@@ -224,12 +197,14 @@ export default function PerTelur() {
     const updateEntry = async () => {
         if (!currentKandang || showEditEntry === null || !supabase) return;
         const entry = currentEntries[showEditEntry];
-        const { error } = await supabase.from('egg_entries').update({
+        const putih = parseFloat(entryForm.putih) || 0;
+        const krem = parseFloat(entryForm.krem) || 0;
+        const bs = parseFloat(entryForm.bs) || 0;
+        const fresh = parseFloat(entryForm.fresh) || 0;
+        const totalKg = putih + krem + bs + fresh;
+        const { error } = await supabase.from('produksi_harian').update({
             tanggal: entryForm.tanggal,
-            putih: parseFloat(entryForm.putih) || 0,
-            krem: parseFloat(entryForm.krem) || 0,
-            bs: parseFloat(entryForm.bs) || 0,
-            fresh: parseFloat(entryForm.fresh) || 0,
+            kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: fresh, kg: totalKg
         }).eq('id', entry.id);
 
         if (!error) {
@@ -253,9 +228,9 @@ export default function PerTelur() {
     };
 
     const deleteEntry = async (idx) => {
-        if (!confirm('Hapus data telur ini?') || !supabase) return;
+        if (!confirm('Hapus data telur ini? (Data produksi harian juga akan dihapus)') || !supabase) return;
         const entry = currentEntries[idx];
-        const { error } = await supabase.from('egg_entries').delete().eq('id', entry.id);
+        const { error } = await supabase.from('produksi_harian').delete().eq('id', entry.id);
         if (!error) {
             setEggEntries(prev => {
                 const newData = { ...prev };

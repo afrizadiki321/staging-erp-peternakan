@@ -45,7 +45,7 @@ export default function StockTelur() {
 
     // Data
     const [produksiData, setProduksiData] = useState([]);
-    const [eggEntries, setEggEntries] = useState([]);
+
     const [salesData, setSalesData] = useState([]);
     const [salesItems, setSalesItems] = useState([]);
     const [jualBeliData, setJualBeliData] = useState([]);
@@ -56,16 +56,14 @@ export default function StockTelur() {
         if (!supabase) { setLoading(false); return; }
         try {
             setLoading(true);
-            const [prodRes, eggRes, salesRes, salesItemsRes, jbRes, kandangRes] = await Promise.all([
+            const [prodRes, salesRes, salesItemsRes, jbRes, kandangRes] = await Promise.all([
                 supabase.from('produksi_harian').select('tanggal, kg, kg_putih, kg_krem, kg_bs, kg_fresh, kandang_id').order('tanggal'),
-                supabase.from('egg_entries').select('tanggal, putih, krem, bs, fresh, kandang_id').order('tanggal'),
                 supabase.from('sales_orders').select('id, tanggal, total, status, pelanggan').order('tanggal'),
                 supabase.from('sales_items').select('sales_order_id, nama_item, jumlah, satuan, harga_satuan, subtotal, kandang_id, kategori_telur'),
                 supabase.from('finance_jual_beli').select('tanggal, jumlah, jenis, nama, h_jual').order('tanggal'),
                 supabase.from('kandang').select('id, nama').eq('is_active', true).order('id'),
             ]);
             setProduksiData(prodRes.data || []);
-            setEggEntries(eggRes.data || []);
             setSalesData(salesRes.data || []);
             setSalesItems(salesItemsRes.data || []);
             setJualBeliData(jbRes.data || []);

@@ -155,12 +155,85 @@ export default function Sales() {
 
     const isStockReducingStatus = (status) => ['Lunas', 'Dikirim'].includes(status);
 
+    // ===== STOCK VALIDATION =====
+    const checkTelurStock = async (telurItems) => {
+        if (!supabase || telurItems.length === 0) return null;
+
+        // Group items by kandang_id + kategori_telur
+        const requests = {};
+        telurItems.forEach(item => {
+            const key = `${item.kandang_id}_${item.kategori_telur}`;
+            if (!requests[key]) {
+                requests[key] = { kandang_id: parseInt(item.kandang_id), kategori: item.kategori_telur, jumlah: 0 };
+            }
+            requests[key].jumlah += parseFloat(item.jumlah) || 0;
+        });
+
+        const errors = [];
+        for (const key in requests) {
+            const { kandang_id, kategori, jumlah } = requests[key];
+            if (!kandang_id || !kategori || jumlah <= 0) continue;
+
+            const kgColumn = `kg_${kategori.toLowerCase()}`;
+            const kandangName = kandangList.find(k => k.id === kandang_id)?.nama || 'Kandang';
+
+            // Total produksi for this kandang+kategori
+            const { data: prodData } = await supabase
+                .from('produksi_harian')
+                .select(kgColumn)
+                .eq('kandang_id', kandang_id);
+
+            const totalProduksi = (prodData || []).reduce((s, r) => s + (parseFloat(r[kgColumn]) || 0), 0);
+
+            // Total sudah terjual (completed sales, exclude current order if editing)
+            const { data: soldData } = await supabase
+                .from('sales_items')
+                .select('jumlah, sales_order_id')
+                .eq('kandang_id', kandang_id)
+                .eq('kategori_telur', kategori);
+
+            // Get completed sales order IDs
+            const { data: completedOrders } = await supabase
+                .from('sales_orders')
+                .select('id')
+                .in('status', ['Lunas', 'Dikirim', 'Pending']);
+
+            const completedIds = (completedOrders || []).map(o => o.id);
+            let totalSold = 0;
+            (soldData || []).forEach(item => {
+                // Exclude current order's items when editing
+                if (editingOrder && item.sales_order_id === editingOrder.id) return;
+                if (completedIds.includes(item.sales_order_id)) {
+                    totalSold += parseFloat(item.jumlah) || 0;
+                }
+            });
+
+            const available = totalProduksi - totalSold;
+
+            if (jumlah > available) {
+                errors.push(
+                    `❌ Telur ${kategori} dari ${kandangName}: stock tersedia ${available.toFixed(1)} KG, diminta ${jumlah.toFixed(1)} KG`
+                );
+            }
+        }
+        return errors.length > 0 ? errors : null;
+    };
+
     const handleSave = async () => {
         if (!supabase) return alert('Supabase belum dikonfigurasi.');
         if (!form.pelanggan) return alert('Pelanggan wajib diisi.');
         if (form.items.length === 0 || !form.items[0].nama_item) return alert('Minimal 1 item.');
         setSaving(true);
         try {
+            // Validate telur stock before saving
+            const telurItems = form.items.filter(i => i.jenis === 'Telur' && i.kandang_id && i.kategori_telur && parseFloat(i.jumlah) > 0);
+            const stockErrors = await checkTelurStock(telurItems);
+            if (stockErrors) {
+                alert('⚠️ Stock tidak cukup!\n\n' + stockErrors.join('\n'));
+                setSaving(false);
+                return;
+            }
+
             const total = calcTotal();
             const orderPayload = {
                 no_invoice: form.no_invoice,
