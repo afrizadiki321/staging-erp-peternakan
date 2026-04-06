@@ -21,9 +21,11 @@ export default function ProduksiKandang() {
     const [showAddKandang, setShowAddKandang] = useState(false);
     const [showAddRow, setShowAddRow] = useState(false);
     const [showEditRow, setShowEditRow] = useState(null);
+    const [showEditKandang, setShowEditKandang] = useState(false);
     const [namaKandangBaru, setNamaKandangBaru] = useState('');
     const [currentData, setCurrentData] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [kandangForm, setKandangForm] = useState({ jumlah_awal: '', umur_awal: '', tanggal_mulai: '' });
 
     // Row Form
     const getTodayStr = () => {
@@ -56,47 +58,17 @@ export default function ProduksiKandang() {
         }
     }, []);
 
-    // ===== SEED SAMPLE DATA =====
-    const seedSampleData = async (kandangs) => {
-        if (!supabase) return;
-        const rows = [];
-        for (const k of kandangs) {
-            let ayam = 1662 - (k.id % 10) * 2;
-            for (let m = 0; m < 3; m++) { // first 3 months
-                const daysInMonth = new Date(TAHUN_DEFAULT, m + 1, 0).getDate();
-                for (let d = 1; d <= Math.min(daysInMonth, 10); d++) { // first 10 days
-                    const umur = 93 + Math.floor(d / 7);
-                    const mati = Math.random() < 0.3 ? Math.floor(Math.random() * 3) + 1 : 0;
-                    if (mati > 0) ayam -= mati;
-                    const butir = Math.round(ayam * (0.75 + Math.random() * 0.1));
-                    const beratPerButir = 60 + Math.random() * 8;
-                    const kg = parseFloat(((butir * beratPerButir) / 1000).toFixed(2));
-                    const kg_putih = parseFloat((kg * 0.40).toFixed(2));
-                    const kg_krem = parseFloat((kg * 0.35).toFixed(2));
-                    const kg_bs = parseFloat((kg * 0.10).toFixed(2));
-                    const kg_fresh = parseFloat((kg * 0.15).toFixed(2));
-                    const ransum = parseFloat((ayam * 0.115 + Math.random() * 5).toFixed(2));
-                    const tanggal = `${TAHUN_DEFAULT}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    // ===== SEED SAMPLE DATA (disabled - no more dummy data) =====
+    const seedSampleData = async () => {};
 
-                    rows.push({
-                        kandang_id: k.id,
-                        tanggal,
-                        butir,
-                        kg,
-                        kg_putih, kg_krem, kg_bs, kg_fresh,
-                        pakan: ransum,
-                        mati,
-                        afkir: 0
-                    });
-                }
-            }
-        }
-        if (rows.length > 0) {
-            // Insert in batches
-            for (let i = 0; i < rows.length; i += 50) {
-                await supabase.from('produksi_harian').insert(rows.slice(i, i + 50));
-            }
-        }
+    // ===== HELPER: Hitung umur berdasarkan tanggal_mulai & umur_awal kandang =====
+    const hitungUmur = (kandang, tanggal) => {
+        if (!kandang?.umur_awal || !kandang?.tanggal_mulai) return 0;
+        const start = new Date(kandang.tanggal_mulai);
+        const current = new Date(tanggal);
+        const diffDays = Math.floor((current - start) / (1000 * 60 * 60 * 24));
+        const diffWeeks = Math.floor(diffDays / 7);
+        return (kandang.umur_awal || 0) + diffWeeks;
     };
 
     // ===== LOAD PRODUKSI DATA =====
@@ -104,7 +76,8 @@ export default function ProduksiKandang() {
         if (!supabase || !kandangList[activeKandang]) return;
         setLoading(true);
 
-        const kandangId = kandangList[activeKandang].id;
+        const kandang = kandangList[activeKandang];
+        const kandangId = kandang.id;
         const startDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-01`;
         const endDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-${new Date(TAHUN_DEFAULT, bulan + 1, 0).getDate()}`;
 
@@ -128,13 +101,16 @@ export default function ProduksiKandang() {
             const data = currentRes.data;
             // Calculate total deaths before this month
             const priorDeaths = (priorRes.data || []).reduce((s, r) => s + (r.mati || 0), 0);
-            const kandangJumlah = parseInt(kandangList[activeKandang]?.jumlah) || 1660;
+            const kandangJumlah = parseInt(kandang?.jumlah_awal) || 0;
             let runningAyam = kandangJumlah - priorDeaths;
 
             const enriched = data.map((row, idx) => {
-                // Subtract deaths for current row (including first row)
+                // Subtract deaths for current row
                 runningAyam = runningAyam - (row.mati || 0);
-                const ayam = runningAyam;
+                // Use stored jumlah_ayam if available, otherwise use computed
+                const ayam = row.jumlah_ayam > 0 ? row.jumlah_ayam : runningAyam;
+                // Use stored umur if available, otherwise compute from kandang settings
+                const umur = row.umur > 0 ? row.umur : hitungUmur(kandang, row.tanggal);
                 const butir = row.butir || 0;
                 const kg_putih = parseFloat(row.kg_putih) || 0;
                 const kg_krem = parseFloat(row.kg_krem) || 0;
@@ -152,8 +128,8 @@ export default function ProduksiKandang() {
                     ...row,
                     no: idx + 1,
                     tanggal_display: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`,
-                    nama: kandangList[activeKandang]?.nama || '-',
-                    umur: 93 + Math.floor(idx / 7),
+                    nama: kandang?.nama || '-',
+                    umur,
                     mati: row.mati || 0,
                     ayam,
                     butir,
@@ -217,7 +193,9 @@ export default function ProduksiKandang() {
             kg_fresh: parseFloat(rowForm.kg_fresh) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
             mati: parseInt(rowForm.mati) || 0,
-            afkir: 0
+            afkir: 0,
+            umur: parseInt(rowForm.umur) || 0,
+            jumlah_ayam: parseInt(rowForm.ayam) || 0
         });
 
         if (!error) {
@@ -265,6 +243,8 @@ export default function ProduksiKandang() {
             kg_fresh: parseFloat(rowForm.kg_fresh) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
             mati: parseInt(rowForm.mati) || 0,
+            umur: parseInt(rowForm.umur) || 0,
+            jumlah_ayam: parseInt(rowForm.ayam) || 0,
         };
 
         const { error } = await supabase.from('produksi_harian').update(updatePayload).eq('id', row.id);
@@ -324,6 +304,41 @@ export default function ProduksiKandang() {
         }
     };
 
+    // ===== EDIT KANDANG SETTINGS =====
+    const openEditKandang = () => {
+        const k = kandangList[activeKandang];
+        if (!k) return;
+        setKandangForm({
+            jumlah_awal: k.jumlah_awal || '',
+            umur_awal: k.umur_awal || '',
+            tanggal_mulai: k.tanggal_mulai || ''
+        });
+        setShowEditKandang(true);
+    };
+
+    const saveKandangSettings = async () => {
+        if (!currentKandang || !supabase) return;
+        const { error } = await supabase.from('kandang').update({
+            jumlah_awal: parseInt(kandangForm.jumlah_awal) || 0,
+            umur_awal: parseInt(kandangForm.umur_awal) || 0,
+            tanggal_mulai: kandangForm.tanggal_mulai || null
+        }).eq('id', currentKandang.id);
+        if (!error) {
+            // Update local state
+            setKandangList(prev => prev.map((k, idx) => 
+                idx === activeKandang ? { ...k, ...{
+                    jumlah_awal: parseInt(kandangForm.jumlah_awal) || 0,
+                    umur_awal: parseInt(kandangForm.umur_awal) || 0,
+                    tanggal_mulai: kandangForm.tanggal_mulai || null
+                }} : k
+            ));
+            setShowEditKandang(false);
+            loadProduksiData();
+        } else {
+            alert('Gagal menyimpan: ' + error.message);
+        }
+    };
+
     // ===== DELETE KANDANG =====
     const deleteKandang = async (idx) => {
         if (kandangList.length <= 1) return alert('Minimal harus ada 1 kandang');
@@ -356,6 +371,9 @@ export default function ProduksiKandang() {
                         <p>Data produksi harian per kandang</p>
                     </div>
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                        <button className="btn btn-secondary" onClick={openEditKandang} title="Atur jumlah ayam awal & umur kandang">
+                            ⚙️ Atur Kandang
+                        </button>
                         <button className="btn btn-primary" onClick={() => { setRowForm({ ...emptyRow }); setShowAddRow(true); }}>
                             <Plus size={16} /> Tambah Data
                         </button>
@@ -611,6 +629,41 @@ export default function ProduksiKandang() {
                         <div className="modal-footer">
                             <button className="btn btn-secondary" onClick={() => setShowAddKandang(false)}>Batal</button>
                             <button className="btn btn-primary" onClick={addKandang}>Tambah</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Edit Kandang Settings Modal */}
+            {showEditKandang && (
+                <div className="modal-overlay" onClick={() => setShowEditKandang(false)}>
+                    <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+                        <div className="modal-header">
+                            <h3>⚙️ Atur Kandang: {currentKandang?.nama}</h3>
+                            <button onClick={() => setShowEditKandang(false)}><X size={20} /></button>
+                        </div>
+                        <div className="modal-body">
+                            <div style={{ padding: '12px 16px', background: 'var(--amber-50, #fffbeb)', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', color: 'var(--amber-700, #b45309)', marginBottom: 16 }}>
+                                💡 Atur jumlah ayam awal, umur awal (minggu), dan tanggal mulai.  Umur dan jumlah ayam akan dihitung otomatis berdasarkan data ini.
+                            </div>
+                            <div className="form-group">
+                                <label>Jumlah Ayam Awal (ekor)</label>
+                                <input value={kandangForm.jumlah_awal} onChange={e => setKandangForm(p => ({ ...p, jumlah_awal: e.target.value }))} type="number" placeholder="Contoh: 1662" />
+                            </div>
+                            <div className="grid-2">
+                                <div className="form-group">
+                                    <label>Umur Awal (minggu)</label>
+                                    <input value={kandangForm.umur_awal} onChange={e => setKandangForm(p => ({ ...p, umur_awal: e.target.value }))} type="number" placeholder="Contoh: 20" />
+                                </div>
+                                <div className="form-group">
+                                    <label>Tanggal Mulai</label>
+                                    <input value={kandangForm.tanggal_mulai} onChange={e => setKandangForm(p => ({ ...p, tanggal_mulai: e.target.value }))} type="date" />
+                                </div>
+                            </div>
+                        </div>
+                        <div className="modal-footer">
+                            <button className="btn btn-secondary" onClick={() => setShowEditKandang(false)}>Batal</button>
+                            <button className="btn btn-primary" onClick={saveKandangSettings}>💾 Simpan</button>
                         </div>
                     </div>
                 </div>

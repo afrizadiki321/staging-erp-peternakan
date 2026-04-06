@@ -69,8 +69,12 @@ export default function Dashboard() {
     useEffect(() => { fetchAllData(); }, [fetchAllData]);
 
     // ===== CALCULATED STATS =====
-    // Total Ayam from kandang table (active kandang only)
-    const totalAyam = useMemo(() => kandangData.reduce((a, k) => a + (parseInt(k.jumlah) || 0), 0), [kandangData]);
+    // Total Ayam = jumlah_awal dari semua kandang aktif - total kematian dari produksi
+    const totalAyam = useMemo(() => {
+        const totalAwal = kandangData.reduce((a, k) => a + (parseInt(k.jumlah_awal) || 0), 0);
+        const totalMati = produksiData.reduce((a, p) => a + (p.mati || 0), 0);
+        return totalAwal - totalMati;
+    }, [kandangData, produksiData]);
     const totalKandang = kandangData.length;
 
     // Produksi Telur - latest day's production in KG
