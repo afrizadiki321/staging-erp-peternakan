@@ -141,7 +141,7 @@ export default function FlockManagement() {
         (f.strain || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const totalPopulasi = kandangData.reduce((acc, curr) => acc + (parseInt(curr.jumlah) || 0), 0);
+    const totalPopulasi = kandangData.reduce((acc, curr) => acc + (parseInt(curr.jumlah_awal) || parseInt(curr.jumlah) || 0), 0);
     const activeCount = kandangData.filter(f => f.status === 'Aktif').length;
     const totalMati = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalMati, 0);
     const mortalitas = totalPopulasi > 0 ? ((totalMati / totalPopulasi) * 100).toFixed(2) : '0';
@@ -230,7 +230,7 @@ export default function FlockManagement() {
                         <tbody>
                             {filtered.map((k) => {
                                 const summary = produksiSummary[k.id] || {};
-                                const jumlah = parseInt(k.jumlah) || 0;
+                                const jumlah = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
                                 const butir = summary.totalButir || 0;
                                 const days = summary.count || 0;
                                 const prodPct = jumlah > 0 && days > 0 ? ((butir / (jumlah * days)) * 100).toFixed(1) : '0';

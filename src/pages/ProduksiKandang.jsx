@@ -102,7 +102,7 @@ export default function ProduksiKandang() {
             const data = currentRes.data;
             // Calculate total deaths before this month
             const priorDeaths = (priorRes.data || []).reduce((s, r) => s + (r.mati || 0), 0);
-            const kandangJumlah = parseInt(kandang?.jumlah_awal) || 0;
+            const kandangJumlah = parseInt(kandang?.jumlah_awal) || parseInt(kandang?.jumlah) || 0;
             let runningAyam = kandangJumlah - priorDeaths;
 
             const enriched = data.map((row, idx) => {
@@ -319,7 +319,7 @@ export default function ProduksiKandang() {
         const k = kandangList[activeKandang];
         if (!k) return;
         setKandangForm({
-            jumlah_awal: k.jumlah_awal || '',
+            jumlah_awal: k.jumlah_awal || k.jumlah || '',
             umur_awal: k.umur_awal || '',
             tanggal_mulai: k.tanggal_mulai || ''
         });
