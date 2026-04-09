@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Egg, Eye, EyeOff, Lock, Mail, ArrowRight } from 'lucide-react';
+import { Egg, Eye, EyeOff, Lock, Mail, ArrowRight, ShieldAlert } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import {
+    hashPassword, isHashed,
+    checkLoginRateLimit, recordFailedLogin, resetLoginAttempts
+} from '../lib/security';
 
 export default function Login({ onLogin }) {
     const [email, setEmail] = useState('');
@@ -9,11 +13,35 @@ export default function Login({ onLogin }) {
     const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [lockoutMsg, setLockoutMsg] = useState('');
     const navigate = useNavigate();
+
+    // Check rate limit on mount and periodically
+    useEffect(() => {
+        const check = () => {
+            const result = checkLoginRateLimit();
+            if (!result.allowed) {
+                setLockoutMsg(result.message);
+            } else {
+                setLockoutMsg('');
+            }
+        };
+        check();
+        const interval = setInterval(check, 1000);
+        return () => clearInterval(interval);
+    }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+
+        // Check rate limit
+        const rateCheck = checkLoginRateLimit();
+        if (!rateCheck.allowed) {
+            setLockoutMsg(rateCheck.message);
+            return;
+        }
+
         setIsLoading(true);
 
         // Simulate authentication delay
@@ -38,10 +66,30 @@ export default function Login({ onLogin }) {
                         return;
                     }
 
-                    // Check password (if password column exists)
+                    // Check password
                     if (userData.password !== undefined && userData.password !== null) {
-                        if (userData.password !== password) {
-                            setError('Password salah.');
+                        let passwordMatch = false;
+
+                        if (isHashed(userData.password)) {
+                            // Password already hashed - compare hashes
+                            const inputHash = await hashPassword(password);
+                            passwordMatch = (userData.password === inputHash);
+                        } else {
+                            // Legacy plain text password - compare directly
+                            passwordMatch = (userData.password === password);
+
+                            // Auto-migrate: hash the plain text password in DB
+                            if (passwordMatch) {
+                                try {
+                                    const hashedPw = await hashPassword(password);
+                                    await supabase.from('users').update({ password: hashedPw }).eq('id', userData.id);
+                                } catch (e) { /* ignore migration error */ }
+                            }
+                        }
+
+                        if (!passwordMatch) {
+                            const remaining = recordFailedLogin();
+                            setError(`Password salah.${remaining > 0 ? ` (${remaining} percobaan tersisa)` : ''}`);
                             setIsLoading(false);
                             return;
                         }
@@ -51,21 +99,23 @@ export default function Login({ onLogin }) {
                             const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
                             const adminPassword = pwData?.value || '123;';
                             if (password !== adminPassword) {
-                                setError('Password salah.');
+                                const remaining = recordFailedLogin();
+                                setError(`Password salah.${remaining > 0 ? ` (${remaining} percobaan tersisa)` : ''}`);
                                 setIsLoading(false);
                                 return;
                             }
                         } catch (e) {
-                            // If app_settings also fails, accept default password
                             if (password !== '123;') {
-                                setError('Password salah.');
+                                const remaining = recordFailedLogin();
+                                setError(`Password salah.${remaining > 0 ? ` (${remaining} percobaan tersisa)` : ''}`);
                                 setIsLoading(false);
                                 return;
                             }
                         }
                     }
 
-                    // Login success! Log it
+                    // Login success! Reset rate limit & log
+                    resetLoginAttempts();
                     try {
                         await supabase.from('security_logs').insert({
                             action: 'login',
@@ -85,47 +135,18 @@ export default function Login({ onLogin }) {
                     return;
                 }
 
-                // User not found in users table, try legacy admin login
-                let adminPassword = '123;';
-                try {
-                    const { data } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
-                    if (data?.value) adminPassword = data.value;
-                } catch (e) { /* use default */ }
-
-                if (email === 'admin@ayamku.com' && password === adminPassword) {
-                    try {
-                        await supabase.from('security_logs').insert({
-                            action: 'login',
-                            detail: `Login berhasil sebagai admin@ayamku.com (legacy)`,
-                            user_agent: navigator.userAgent
-                        });
-                    } catch (err) { /* ignore */ }
-                    onLogin({ name: 'Dicky Peternak', role: 'Administrator', email });
-                    navigate('/');
-                    return;
-                }
-
-                setError('Email atau password salah.');
+                // User not found
+                const remaining = recordFailedLogin();
+                setError(`Email atau password salah.${remaining > 0 ? ` (${remaining} percobaan tersisa)` : ''}`);
                 setIsLoading(false);
             } catch (err) {
-                // Complete failure - try legacy admin login
-                if (email === 'admin@ayamku.com' && password === '123;') {
-                    onLogin({ name: 'Administrator', role: 'Administrator', email });
-                    navigate('/');
-                } else {
-                    setError('Email atau password salah.');
-                    setIsLoading(false);
-                }
+                setError('Terjadi kesalahan. Silakan coba lagi.');
+                setIsLoading(false);
             }
         } else {
             // Fallback tanpa Supabase
-            if (email === 'admin@ayamku.com' && password === '123;') {
-                onLogin({ name: 'Administrator', role: 'Administrator', email });
-                navigate('/');
-            } else {
-                setError('Email atau password salah.');
-                setIsLoading(false);
-            }
+            setError('Database tidak terhubung.');
+            setIsLoading(false);
         }
     };
 
@@ -208,7 +229,14 @@ export default function Login({ onLogin }) {
                         </div>
 
                         <form onSubmit={handleSubmit} className="login-form">
-                            {error && (
+                            {lockoutMsg && (
+                                <div className="login-error" style={{ background: 'rgba(239,68,68,0.12)', borderColor: 'rgba(239,68,68,0.3)' }}>
+                                    <ShieldAlert size={16} />
+                                    <p>{lockoutMsg}</p>
+                                </div>
+                            )}
+
+                            {error && !lockoutMsg && (
                                 <div className="login-error">
                                     <span>⚠️</span>
                                     <p>{error}</p>
@@ -222,11 +250,12 @@ export default function Login({ onLogin }) {
                                     <input
                                         id="login-email"
                                         type="email"
-                                        placeholder="admin@ayamku.com"
+                                        placeholder="email@ayamsejahtera.com"
                                         value={email}
                                         onChange={e => setEmail(e.target.value)}
                                         required
                                         autoComplete="email"
+                                        disabled={!!lockoutMsg}
                                     />
                                 </div>
                             </div>
@@ -243,6 +272,7 @@ export default function Login({ onLogin }) {
                                         onChange={e => setPassword(e.target.value)}
                                         required
                                         autoComplete="current-password"
+                                        disabled={!!lockoutMsg}
                                     />
                                     <button
                                         type="button"
@@ -267,7 +297,7 @@ export default function Login({ onLogin }) {
                             <button
                                 type="submit"
                                 className={`login-submit ${isLoading ? 'loading' : ''}`}
-                                disabled={isLoading}
+                                disabled={isLoading || !!lockoutMsg}
                             >
                                 {isLoading ? (
                                     <div className="login-spinner"></div>

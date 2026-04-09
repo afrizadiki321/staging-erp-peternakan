@@ -4,6 +4,7 @@ import {
     DollarSign, BarChart3, Settings, Store, ClipboardList, Egg, LogOut,
     Factory, Grid3X3, Wallet, X, TrendingDown
 } from 'lucide-react';
+import { canAccessRoute } from '../../lib/security';
 
 const navSections = [
     {
@@ -49,6 +50,7 @@ const navSections = [
 
 export default function Sidebar({ user, onLogout, isOpen, onClose }) {
     const navigate = useNavigate();
+    const userRole = user?.role || '';
 
     const handleLogout = () => {
         onLogout();
@@ -58,6 +60,14 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
     const initials = user?.name
         ? user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
         : 'AP';
+
+    // Filter sections based on RBAC
+    const filteredSections = navSections
+        .map(section => ({
+            ...section,
+            links: section.links.filter(link => canAccessRoute(userRole, link.to))
+        }))
+        .filter(section => section.links.length > 0);
 
     return (
         <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
@@ -75,7 +85,7 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
             </div>
 
             <nav className="sidebar-nav">
-                {navSections.map((section) => (
+                {filteredSections.map((section) => (
                     <div className="sidebar-section" key={section.title}>
                         <div className="sidebar-section-title">{section.title}</div>
                         {section.links.map((link) => (

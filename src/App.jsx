@@ -21,25 +21,49 @@ import KeuanganTelur from './pages/KeuanganTelur';
 import Pengeluaran from './pages/Pengeluaran';
 import StockTelur from './pages/StockTelur';
 import { supabase } from './lib/supabaseClient';
+import { saveSession, loadSession, clearSession, canAccessRoute } from './lib/security';
 
 function ProtectedRoute({ user, children }) {
     if (!user) return <Navigate to="/login" replace />;
     return children;
 }
 
+// RBAC Route Guard - redirects to dashboard if user doesn't have access
+function RBACRoute({ user, path, children }) {
+    if (!user) return <Navigate to="/login" replace />;
+    if (!canAccessRoute(user.role, path)) {
+        return (
+            <div style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                minHeight: '60vh', gap: 16, textAlign: 'center', padding: 24
+            }}>
+                <div style={{ fontSize: 48 }}>🔒</div>
+                <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Akses Ditolak</h2>
+                <p style={{ margin: 0, color: 'var(--text-secondary)', maxWidth: 400 }}>
+                    Role <strong>{user.role}</strong> tidak memiliki akses ke halaman ini.
+                    Hubungi Administrator untuk mendapatkan akses.
+                </p>
+            </div>
+        );
+    }
+    return children;
+}
+
 function App() {
     // [HIDDEN] E-Commerce cart state
     // const [cart, setCart] = useState([]);
-    const [user, setUser] = useState(null);
+    const [user, setUser] = useState(() => loadSession()); // Restore session on mount
     const idleTimerRef = useRef(null);
     const autoLogoutMinutesRef = useRef(0);
 
     const handleLogin = (userData) => {
         setUser(userData);
+        saveSession(userData); // Persist session
     };
 
     const handleLogout = useCallback(() => {
         setUser(null);
+        clearSession(); // Clear persisted session
         if (idleTimerRef.current) {
             clearTimeout(idleTimerRef.current);
             idleTimerRef.current = null;
@@ -123,17 +147,17 @@ function App() {
                     </ProtectedRoute>
                 }>
                     <Route index element={<Dashboard />} />
-                    <Route path="ternak" element={<FlockManagement />} />
-                    <Route path="produksi" element={<ProduksiKandang />} />
-                    <Route path="per-telur" element={<PerTelur />} />
-                    <Route path="keuangan-telur" element={<KeuanganTelur />} />
-                    <Route path="stock-telur" element={<StockTelur />} />
-                    <Route path="penjualan" element={<Sales />} />
-                    <Route path="pembelian" element={<Purchases />} />
-                    <Route path="pengeluaran" element={<Pengeluaran />} />
-                    <Route path="keuangan" element={<Finance />} />
-                    <Route path="laporan" element={<Reports />} />
-                    <Route path="pengaturan" element={<Settings />} />
+                    <Route path="ternak" element={<RBACRoute user={user} path="/ternak"><FlockManagement /></RBACRoute>} />
+                    <Route path="produksi" element={<RBACRoute user={user} path="/produksi"><ProduksiKandang /></RBACRoute>} />
+                    <Route path="per-telur" element={<RBACRoute user={user} path="/per-telur"><PerTelur /></RBACRoute>} />
+                    <Route path="keuangan-telur" element={<RBACRoute user={user} path="/keuangan-telur"><KeuanganTelur /></RBACRoute>} />
+                    <Route path="stock-telur" element={<RBACRoute user={user} path="/stock-telur"><StockTelur /></RBACRoute>} />
+                    <Route path="penjualan" element={<RBACRoute user={user} path="/penjualan"><Sales /></RBACRoute>} />
+                    <Route path="pembelian" element={<RBACRoute user={user} path="/pembelian"><Purchases /></RBACRoute>} />
+                    <Route path="pengeluaran" element={<RBACRoute user={user} path="/pengeluaran"><Pengeluaran /></RBACRoute>} />
+                    <Route path="keuangan" element={<RBACRoute user={user} path="/keuangan"><Finance /></RBACRoute>} />
+                    <Route path="laporan" element={<RBACRoute user={user} path="/laporan"><Reports /></RBACRoute>} />
+                    <Route path="pengaturan" element={<RBACRoute user={user} path="/pengaturan"><Settings /></RBACRoute>} />
                     {/* [HIDDEN] E-Commerce routes */}
                     {/* <Route path="toko" element={<StoreFront cart={cart} setCart={setCart} />} /> */}
                     {/* <Route path="keranjang" element={<Cart cart={cart} setCart={setCart} />} /> */}

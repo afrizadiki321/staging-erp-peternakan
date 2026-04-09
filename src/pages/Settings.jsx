@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History, Edit2, Plus, Phone, Mail, UserCheck, UserX, Lock, Crown } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { hashPassword, isHashed } from '../lib/security';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
@@ -288,12 +289,20 @@ export default function Settings() {
                 .single();
             if (error) throw error;
 
-            if (superuserData?.password && superuserData.password !== superuserVerify.password) {
-                setCredentialStatus({ type: 'error', message: 'Password superuser salah! Verifikasi gagal.' });
-                return;
-            }
-            // If no password column exists, try app_settings admin_password
-            if (!superuserData?.password) {
+            if (superuserData?.password) {
+                let passwordMatch = false;
+                if (isHashed(superuserData.password)) {
+                    const inputHash = await hashPassword(superuserVerify.password);
+                    passwordMatch = (superuserData.password === inputHash);
+                } else {
+                    passwordMatch = (superuserData.password === superuserVerify.password);
+                }
+                if (!passwordMatch) {
+                    setCredentialStatus({ type: 'error', message: 'Password superuser salah! Verifikasi gagal.' });
+                    return;
+                }
+            } else {
+                // If no password column exists, try app_settings admin_password
                 const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
                 const adminPw = pwData?.value || '123;';
                 if (superuserVerify.password !== adminPw) {
@@ -344,7 +353,7 @@ export default function Settings() {
                 payload.email = credentialForm.email.trim() || null;
             }
             if (credentialForm.password) {
-                payload.password = credentialForm.password;
+                payload.password = await hashPassword(credentialForm.password);
             }
 
             if (Object.keys(payload).length === 0) {
@@ -607,7 +616,16 @@ export default function Settings() {
             return;
         }
 
-        if (passwordForm.old !== securitySettings.admin_password) {
+        // Compare old password (support both hashed and plain text)
+        const storedPw = securitySettings.admin_password;
+        let oldPasswordMatch = false;
+        if (isHashed(storedPw)) {
+            const oldHash = await hashPassword(passwordForm.old);
+            oldPasswordMatch = (storedPw === oldHash);
+        } else {
+            oldPasswordMatch = (passwordForm.old === storedPw);
+        }
+        if (!oldPasswordMatch) {
             setPasswordStatus({ type: 'error', message: 'Password lama salah' });
             return;
         }
@@ -624,18 +642,19 @@ export default function Settings() {
 
         setSavingSecurity(true);
         try {
+            const hashedNewPw = await hashPassword(passwordForm.new);
             if (supabase) {
                 await supabase.from('app_settings').upsert(
-                    { key: 'admin_password', value: passwordForm.new },
+                    { key: 'admin_password', value: hashedNewPw },
                     { onConflict: 'key' }
                 );
                 await supabase.from('security_logs').insert({
                     action: 'change_password',
-                    detail: 'Password admin berhasil diubah'
+                    detail: 'Password admin berhasil diubah (hashed)'
                 });
             }
 
-            setSecuritySettings(prev => ({ ...prev, admin_password: passwordForm.new }));
+            setSecuritySettings(prev => ({ ...prev, admin_password: hashedNewPw }));
             setPasswordForm({ old: '', new: '', confirm: '' });
             setPasswordStatus({ type: 'success', message: 'Password berhasil diubah!' });
             loadSecurityLogs();
