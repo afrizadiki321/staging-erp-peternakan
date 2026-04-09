@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History, Edit2, Plus, Phone, Mail, UserCheck, UserX } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
+import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History, Edit2, Plus, Phone, Mail, UserCheck, UserX, Lock, Crown } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
@@ -31,13 +32,19 @@ const ROLE_COLORS = {
     'Pemilik': 'badge-gold',
 };
 
+// Superuser email — only this user gets full admin access
+const SUPERUSER_EMAIL = 'dicky@ayamsejahtera.com';
+
 export default function Settings() {
-    const [activeModal, setActiveModal] = useState(null); // 'backup' | 'security' | 'user' | null
+    const { user: currentUser } = useOutletContext() || {};
+    const isSuperuser = currentUser?.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase() && currentUser?.role === 'Administrator';
+
+    const [activeModal, setActiveModal] = useState(null); // 'backup' | 'security' | 'user' | 'user-credentials' | null
     const [farmProfile, setFarmProfile] = useState({
         farm_name: 'Peternakan Ayam Sejahtera',
         farm_address: 'Jl. Peternakan No. 45, Desa Sukamaju, Kec. Ciamis, Jawa Barat 46211',
         farm_phone: '0265-123456',
-        farm_email: 'info@ayamsejahtera.co.id',
+        farm_email: 'info@ayamsejahtera.com',
         farm_npwp: '12.345.678.9-012.345'
     });
     const [savingProfile, setSavingProfile] = useState(false);
@@ -83,6 +90,14 @@ export default function Settings() {
     const [userSaveSuccess, setUserSaveSuccess] = useState(false);
     const [confirmDeleteUser, setConfirmDeleteUser] = useState(null);
 
+    // Credential editing state (superuser only)
+    const [credentialUser, setCredentialUser] = useState(null);
+    const [credentialForm, setCredentialForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+    const [credentialShowPw, setCredentialShowPw] = useState(false);
+    const [credentialStatus, setCredentialStatus] = useState({ type: '', message: '' });
+    const [savingCredential, setSavingCredential] = useState(false);
+    const [superuserVerify, setSuperuserVerify] = useState({ password: '', show: false, verified: false });
+
     // Load settings from Supabase
     useEffect(() => {
         loadSettings();
@@ -106,7 +121,7 @@ export default function Settings() {
                 }));
 
                 setSecuritySettings({
-                    admin_password: settings.admin_password || 'admin123',
+                    admin_password: settings.admin_password || '123;',
                     auto_logout_minutes: settings.auto_logout_minutes || '0',
                     two_factor_enabled: settings.two_factor_enabled || 'false'
                 });
@@ -232,6 +247,7 @@ export default function Settings() {
     };
 
     const deleteUser = async (userId) => {
+        if (!isSuperuser) return;
         setDeletingUserId(userId);
         try {
             if (!supabase) throw new Error('Supabase not connected');
@@ -243,6 +259,129 @@ export default function Settings() {
             console.error('Failed to delete user:', err);
         }
         setDeletingUserId(null);
+    };
+
+    // ============ CREDENTIAL MANAGEMENT (Superuser only) ============
+
+    const openCredentialModal = (user) => {
+        if (!isSuperuser) return;
+        setCredentialUser(user);
+        setCredentialForm({ name: user.name || '', email: user.email || '', password: '', confirmPassword: '' });
+        setCredentialShowPw(false);
+        setCredentialStatus({ type: '', message: '' });
+        setSuperuserVerify({ password: '', show: false, verified: false });
+        setActiveModal('user-credentials');
+    };
+
+    const verifySuperuserPassword = async () => {
+        if (!superuserVerify.password) {
+            setCredentialStatus({ type: 'error', message: 'Masukkan password superuser untuk verifikasi' });
+            return;
+        }
+        try {
+            if (!supabase) throw new Error('Supabase not connected');
+            // Verify superuser password against users table
+            const { data: superuserData, error } = await supabase
+                .from('users')
+                .select('password')
+                .ilike('email', SUPERUSER_EMAIL)
+                .single();
+            if (error) throw error;
+
+            if (superuserData?.password && superuserData.password !== superuserVerify.password) {
+                setCredentialStatus({ type: 'error', message: 'Password superuser salah! Verifikasi gagal.' });
+                return;
+            }
+            // If no password column exists, try app_settings admin_password
+            if (!superuserData?.password) {
+                const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
+                const adminPw = pwData?.value || '123;';
+                if (superuserVerify.password !== adminPw) {
+                    setCredentialStatus({ type: 'error', message: 'Password superuser salah! Verifikasi gagal.' });
+                    return;
+                }
+            }
+
+            setSuperuserVerify(prev => ({ ...prev, verified: true }));
+            setCredentialStatus({ type: 'success', message: 'Verifikasi berhasil! Silakan simpan perubahan.' });
+            setTimeout(() => setCredentialStatus({ type: '', message: '' }), 2000);
+        } catch (err) {
+            setCredentialStatus({ type: 'error', message: `Gagal verifikasi: ${err.message}` });
+        }
+    };
+
+    const saveCredentials = async () => {
+        if (!isSuperuser || !credentialUser) return;
+        setCredentialStatus({ type: '', message: '' });
+
+        // Must verify superuser password first
+        if (!superuserVerify.verified) {
+            setCredentialStatus({ type: 'error', message: 'Anda harus melakukan verifikasi password superuser terlebih dahulu!' });
+            return;
+        }
+
+        // Validate password if filled
+        if (credentialForm.password) {
+            if (credentialForm.password.length < 6) {
+                setCredentialStatus({ type: 'error', message: 'Password minimal 6 karakter' });
+                return;
+            }
+            if (credentialForm.password !== credentialForm.confirmPassword) {
+                setCredentialStatus({ type: 'error', message: 'Konfirmasi password tidak cocok' });
+                return;
+            }
+        }
+
+        setSavingCredential(true);
+        try {
+            if (!supabase) throw new Error('Supabase not connected');
+
+            const payload = {};
+            if (credentialForm.name.trim() !== (credentialUser.name || '')) {
+                payload.name = credentialForm.name.trim();
+            }
+            if (credentialForm.email.trim() !== (credentialUser.email || '')) {
+                payload.email = credentialForm.email.trim() || null;
+            }
+            if (credentialForm.password) {
+                payload.password = credentialForm.password;
+            }
+
+            if (Object.keys(payload).length === 0) {
+                setCredentialStatus({ type: 'error', message: 'Tidak ada perubahan yang dilakukan' });
+                setSavingCredential(false);
+                return;
+            }
+
+            const { error } = await supabase
+                .from('users')
+                .update(payload)
+                .eq('id', credentialUser.id);
+            if (error) throw error;
+
+            // Log the action
+            const changedFields = [];
+            if (payload.name !== undefined) changedFields.push('nama');
+            if (payload.email !== undefined) changedFields.push('email');
+            if (payload.password) changedFields.push('password');
+
+            await supabase.from('security_logs').insert({
+                action: 'change_credentials',
+                detail: `Superuser mengubah ${changedFields.join(' & ')} untuk user: ${credentialUser.name} (${credentialUser.email})`,
+                user_agent: navigator.userAgent
+            });
+
+            setCredentialStatus({ type: 'success', message: 'Kredensial berhasil diperbarui!' });
+            await loadUsers();
+            setTimeout(() => {
+                setActiveModal(null);
+                setCredentialStatus({ type: '', message: '' });
+            }, 1200);
+
+        } catch (err) {
+            setCredentialStatus({ type: 'error', message: `Gagal: ${err.message}` });
+        }
+        setSavingCredential(false);
     };
 
     const getInitials = (name) => {
@@ -609,7 +748,7 @@ export default function Settings() {
                     </button>
                 </div>
 
-                {/* ===== MANAJEMEN PENGGUNA ===== */}
+                {/* ===== MANAJEMEN PENGGUNA (Superuser Only) ===== */}
                 <div className="card">
                     <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -617,105 +756,145 @@ export default function Settings() {
                             <span className="badge badge-blue" style={{ fontSize: '0.72rem' }}>
                                 {usersList.filter(u => u.is_active !== false).length} aktif
                             </span>
+                            {isSuperuser && (
+                                <span className="badge badge-gold" style={{ fontSize: '0.68rem', display: 'flex', alignItems: 'center', gap: 3 }}>
+                                    <Crown size={10} /> Superuser
+                                </span>
+                            )}
                         </h3>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {loadingUsers ? (
-                            <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-                                <RefreshCw size={18} className="spin-icon" style={{ marginBottom: 8 }} />
-                                <div>Memuat data pengguna...</div>
+
+                    {!isSuperuser ? (
+                        <div style={{
+                            textAlign: 'center', padding: '32px 16px', color: 'var(--text-secondary)',
+                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8
+                        }}>
+                            <Lock size={28} style={{ opacity: 0.3 }} />
+                            <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Akses Terbatas</div>
+                            <div style={{ fontSize: '0.82rem', maxWidth: 300 }}>
+                                Hanya Superuser (Dicky) yang dapat mengelola pengguna, mengubah email, dan mereset password.
                             </div>
-                        ) : usersList.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-                                <Users size={24} style={{ marginBottom: 8, opacity: 0.4 }} />
-                                <div>Belum ada pengguna terdaftar</div>
-                            </div>
-                        ) : (
-                            usersList.map((user) => (
-                                <div key={user.id} style={{
-                                    display: 'flex', alignItems: 'center', gap: 14,
-                                    padding: '12px 16px', borderRadius: 'var(--radius-sm)',
-                                    border: '1px solid var(--gray-200)', transition: 'all var(--transition-fast)',
-                                    opacity: user.is_active === false ? 0.5 : 1,
-                                    position: 'relative'
-                                }}>
-                                    <div className="user-avatar" style={{
-                                        background: user.is_active === false ? 'var(--gray-300)' : undefined
-                                    }}>{getInitials(user.name)}</div>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                            {user.name}
-                                            {user.is_active === false && (
-                                                <span style={{ fontSize: '0.7rem', color: 'var(--gray-400)', fontWeight: 400 }}>(nonaktif)</span>
-                                            )}
-                                        </div>
-                                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                            {user.email && <><Mail size={11} /> {user.email}</>}
-                                            {user.email && user.phone && <span style={{ color: 'var(--gray-300)' }}>•</span>}
-                                            {user.phone && <><Phone size={11} /> {user.phone}</>}
-                                        </div>
+                        </div>
+                    ) : (
+                        <>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {loadingUsers ? (
+                                    <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                                        <RefreshCw size={18} className="spin-icon" style={{ marginBottom: 8 }} />
+                                        <div>Memuat data pengguna...</div>
                                     </div>
-                                    <span className={`badge ${ROLE_COLORS[user.role] || 'badge-blue'}`}>{user.role}</span>
-                                    <div style={{ display: 'flex', gap: 4 }}>
-                                        <button onClick={() => openUserModal(user)}
-                                            title="Edit pengguna"
-                                            style={{
-                                                background: 'none', border: 'none', cursor: 'pointer',
-                                                color: 'var(--gray-400)', padding: 4, borderRadius: 4,
-                                                display: 'flex', alignItems: 'center',
-                                                transition: 'color 0.15s'
-                                            }}
-                                            onMouseEnter={e => e.currentTarget.style.color = 'var(--primary-600)'}
-                                            onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
-                                            <Edit2 size={15} />
-                                        </button>
-                                        {confirmDeleteUser === user.id ? (
-                                            <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                                                <button onClick={() => deleteUser(user.id)}
-                                                    disabled={deletingUserId === user.id}
-                                                    title="Konfirmasi hapus"
-                                                    style={{
-                                                        background: 'var(--red-50, #fef2f2)', border: '1px solid var(--red-200, #fecaca)',
-                                                        cursor: 'pointer', color: 'var(--red-500, #ef4444)', padding: '2px 6px',
-                                                        borderRadius: 4, fontSize: '0.7rem', fontWeight: 600,
-                                                        display: 'flex', alignItems: 'center', gap: 3
-                                                    }}>
-                                                    {deletingUserId === user.id ? <RefreshCw size={11} className="spin-icon" /> : <Check size={11} />}
-                                                    Ya
-                                                </button>
-                                                <button onClick={() => setConfirmDeleteUser(null)}
-                                                    style={{
-                                                        background: 'var(--gray-50)', border: '1px solid var(--gray-200)',
-                                                        cursor: 'pointer', color: 'var(--gray-500)', padding: '2px 6px',
-                                                        borderRadius: 4, fontSize: '0.7rem', fontWeight: 600,
-                                                        display: 'flex', alignItems: 'center'
-                                                    }}>
-                                                    Batal
-                                                </button>
+                                ) : usersList.length === 0 ? (
+                                    <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                                        <Users size={24} style={{ marginBottom: 8, opacity: 0.4 }} />
+                                        <div>Belum ada pengguna terdaftar</div>
+                                    </div>
+                                ) : (
+                                    usersList.map((u) => (
+                                        <div key={u.id} style={{
+                                            display: 'flex', alignItems: 'center', gap: 14,
+                                            padding: '12px 16px', borderRadius: 'var(--radius-sm)',
+                                            border: '1px solid var(--gray-200)', transition: 'all var(--transition-fast)',
+                                            opacity: u.is_active === false ? 0.5 : 1,
+                                            position: 'relative'
+                                        }}>
+                                            <div className="user-avatar" style={{
+                                                background: u.is_active === false ? 'var(--gray-300)' :
+                                                    u.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase() ? 'linear-gradient(135deg, #f59e0b, #d97706)' : undefined
+                                            }}>
+                                                {u.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase() ? <Crown size={16} /> : getInitials(u.name)}
                                             </div>
-                                        ) : (
-                                            <button onClick={() => setConfirmDeleteUser(user.id)}
-                                                title="Hapus pengguna"
-                                                style={{
-                                                    background: 'none', border: 'none', cursor: 'pointer',
-                                                    color: 'var(--gray-400)', padding: 4, borderRadius: 4,
-                                                    display: 'flex', alignItems: 'center',
-                                                    transition: 'color 0.15s'
-                                                }}
-                                                onMouseEnter={e => e.currentTarget.style.color = 'var(--red-500, #ef4444)'}
-                                                onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
-                                                <Trash2 size={15} />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            ))
-                        )}
-                    </div>
-                    <button className="btn btn-primary" style={{ marginTop: 16, width: '100%', justifyContent: 'center' }}
-                        onClick={() => openUserModal(null)}>
-                        <Plus size={16} /> Tambah Pengguna
-                    </button>
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                    {u.name}
+                                                    {u.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase() && (
+                                                        <span style={{ fontSize: '0.68rem', color: '#d97706', fontWeight: 700 }}>SUPER</span>
+                                                    )}
+                                                    {u.is_active === false && (
+                                                        <span style={{ fontSize: '0.7rem', color: 'var(--gray-400)', fontWeight: 400 }}>(nonaktif)</span>
+                                                    )}
+                                                </div>
+                                                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                    {u.email && <><Mail size={11} /> {u.email}</>}
+                                                    {u.email && u.phone && <span style={{ color: 'var(--gray-300)' }}>•</span>}
+                                                    {u.phone && <><Phone size={11} /> {u.phone}</>}
+                                                </div>
+                                            </div>
+                                            <span className={`badge ${ROLE_COLORS[u.role] || 'badge-blue'}`}>{u.role}</span>
+                                            <div style={{ display: 'flex', gap: 4 }}>
+                                                {/* Edit credentials button (superuser only) */}
+                                                <button onClick={() => openCredentialModal(u)}
+                                                    title="Ubah Nama / Email / Password"
+                                                    style={{
+                                                        background: 'none', border: 'none', cursor: 'pointer',
+                                                        color: 'var(--gray-400)', padding: 4, borderRadius: 4,
+                                                        display: 'flex', alignItems: 'center',
+                                                        transition: 'color 0.15s'
+                                                    }}
+                                                    onMouseEnter={e => e.currentTarget.style.color = '#d97706'}
+                                                    onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
+                                                    <Key size={15} />
+                                                </button>
+                                                <button onClick={() => openUserModal(u)}
+                                                    title="Edit pengguna"
+                                                    style={{
+                                                        background: 'none', border: 'none', cursor: 'pointer',
+                                                        color: 'var(--gray-400)', padding: 4, borderRadius: 4,
+                                                        display: 'flex', alignItems: 'center',
+                                                        transition: 'color 0.15s'
+                                                    }}
+                                                    onMouseEnter={e => e.currentTarget.style.color = 'var(--primary-600)'}
+                                                    onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
+                                                    <Edit2 size={15} />
+                                                </button>
+                                                {confirmDeleteUser === u.id ? (
+                                                    <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                                                        <button onClick={() => deleteUser(u.id)}
+                                                            disabled={deletingUserId === u.id}
+                                                            title="Konfirmasi hapus"
+                                                            style={{
+                                                                background: 'var(--red-50, #fef2f2)', border: '1px solid var(--red-200, #fecaca)',
+                                                                cursor: 'pointer', color: 'var(--red-500, #ef4444)', padding: '2px 6px',
+                                                                borderRadius: 4, fontSize: '0.7rem', fontWeight: 600,
+                                                                display: 'flex', alignItems: 'center', gap: 3
+                                                            }}>
+                                                            {deletingUserId === u.id ? <RefreshCw size={11} className="spin-icon" /> : <Check size={11} />}
+                                                            Ya
+                                                        </button>
+                                                        <button onClick={() => setConfirmDeleteUser(null)}
+                                                            style={{
+                                                                background: 'var(--gray-50)', border: '1px solid var(--gray-200)',
+                                                                cursor: 'pointer', color: 'var(--gray-500)', padding: '2px 6px',
+                                                                borderRadius: 4, fontSize: '0.7rem', fontWeight: 600,
+                                                                display: 'flex', alignItems: 'center'
+                                                            }}>
+                                                            Batal
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button onClick={() => setConfirmDeleteUser(u.id)}
+                                                        title="Hapus pengguna"
+                                                        style={{
+                                                            background: 'none', border: 'none', cursor: 'pointer',
+                                                            color: 'var(--gray-400)', padding: 4, borderRadius: 4,
+                                                            display: 'flex', alignItems: 'center',
+                                                            transition: 'color 0.15s'
+                                                        }}
+                                                        onMouseEnter={e => e.currentTarget.style.color = 'var(--red-500, #ef4444)'}
+                                                        onMouseLeave={e => e.currentTarget.style.color = 'var(--gray-400)'}>
+                                                        <Trash2 size={15} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                            <button className="btn btn-primary" style={{ marginTop: 16, width: '100%', justifyContent: 'center' }}
+                                onClick={() => openUserModal(null)}>
+                                <Plus size={16} /> Tambah Pengguna
+                            </button>
+                        </>
+                    )}
                 </div>
 
                 {/* ===== NOTIFIKASI ===== */}
@@ -775,14 +954,31 @@ export default function Settings() {
                         ))}
                     </div>
                     <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-                        <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
-                            onClick={openBackupModal}>
-                            <Database size={16} /> Backup Data
-                        </button>
-                        <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
-                            onClick={openSecurityModal}>
-                            <Shield size={16} /> Keamanan
-                        </button>
+                        {isSuperuser ? (
+                            <>
+                                <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
+                                    onClick={openBackupModal}>
+                                    <Database size={16} /> Backup Data
+                                </button>
+                                <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
+                                    onClick={openSecurityModal}>
+                                    <Shield size={16} /> Keamanan
+                                </button>
+                            </>
+                        ) : (
+                            <div style={{
+                                width: '100%', padding: '16px', borderRadius: 'var(--radius-sm)',
+                                background: 'var(--gray-50)', border: '1px solid var(--gray-200)',
+                                display: 'flex', alignItems: 'center', gap: 12,
+                                color: 'var(--text-secondary)', fontSize: '0.82rem'
+                            }}>
+                                <Lock size={18} style={{ opacity: 0.4, flexShrink: 0 }} />
+                                <div>
+                                    <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 2 }}>Backup & Keamanan Terkunci</div>
+                                    <div>Fitur ini hanya dapat diakses oleh Superuser (Dicky).</div>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -1240,6 +1436,227 @@ export default function Settings() {
                                     <><Plus size={16} /> Tambah Pengguna</>
                                 )}
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* MODAL: UBAH KREDENSIAL PENGGUNA (Superuser Only)              */}
+            {/* ============================================================ */}
+            {activeModal === 'user-credentials' && credentialUser && isSuperuser && (
+                <div className="modal-overlay" onClick={() => !savingCredential && setActiveModal(null)}>
+                    <div className="modal settings-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
+                        <div className="modal-header">
+                            <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <Key size={20} style={{ color: '#d97706' }} /> Ubah Kredensial Pengguna
+                            </h3>
+                            {!savingCredential && (
+                                <button onClick={() => setActiveModal(null)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-400)' }}>
+                                    <X size={20} />
+                                </button>
+                            )}
+                        </div>
+                        <div className="modal-body">
+                            {/* Target user info */}
+                            <div style={{
+                                display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20,
+                                padding: '14px 16px', borderRadius: 'var(--radius-sm)',
+                                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(217, 119, 6, 0.04))',
+                                border: '1px solid rgba(245, 158, 11, 0.2)'
+                            }}>
+                                <div className="user-avatar" style={{
+                                    width: 48, height: 48, fontSize: '1rem',
+                                    background: credentialUser.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase()
+                                        ? 'linear-gradient(135deg, #f59e0b, #d97706)' : undefined
+                                }}>
+                                    {credentialUser.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase()
+                                        ? <Crown size={18} />
+                                        : getInitials(credentialUser.name)}
+                                </div>
+                                <div>
+                                    <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>
+                                        {credentialUser.name}
+                                        {credentialUser.email?.toLowerCase() === SUPERUSER_EMAIL.toLowerCase() && (
+                                            <span style={{ fontSize: '0.68rem', color: '#d97706', fontWeight: 700, marginLeft: 6 }}>SUPER</span>
+                                        )}
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                                        {credentialUser.email || 'Tidak ada email'} — <span className={`badge ${ROLE_COLORS[credentialUser.role] || 'badge-blue'}`} style={{ fontSize: '0.68rem' }}>{credentialUser.role}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Status messages */}
+                            {credentialStatus.message && (
+                                <div className={`settings-alert ${credentialStatus.type}`} style={{ marginBottom: 16 }}>
+                                    {credentialStatus.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
+                                    {credentialStatus.message}
+                                </div>
+                            )}
+
+                            {/* Superuser warning */}
+                            <div style={{
+                                padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: 16,
+                                background: 'rgba(245, 158, 11, 0.06)', border: '1px solid rgba(245, 158, 11, 0.15)',
+                                fontSize: '0.78rem', color: '#b45309',
+                                display: 'flex', alignItems: 'center', gap: 8
+                            }}>
+                                <Crown size={14} style={{ flexShrink: 0 }} />
+                                Hanya Superuser yang dapat mengubah nama, email, dan password. Verifikasi password superuser diperlukan.
+                            </div>
+
+                            {/* ===== STEP 1: SUPERUSER VERIFICATION ===== */}
+                            {!superuserVerify.verified ? (
+                                <div style={{
+                                    padding: '20px', borderRadius: 'var(--radius-sm)',
+                                    border: '2px dashed rgba(245, 158, 11, 0.3)',
+                                    background: 'rgba(245, 158, 11, 0.03)'
+                                }}>
+                                    <div style={{
+                                        display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12,
+                                        fontWeight: 700, fontSize: '0.9rem', color: '#b45309'
+                                    }}>
+                                        <Shield size={16} /> Verifikasi Superuser
+                                    </div>
+                                    <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+                                        Masukkan password akun Anda (superuser) untuk memverifikasi identitas sebelum mengubah data pengguna.
+                                    </p>
+                                    <div className="form-group" style={{ marginBottom: 12 }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem' }}>
+                                            <Lock size={14} /> Password Superuser
+                                        </label>
+                                        <div style={{ position: 'relative' }}>
+                                            <input
+                                                type={superuserVerify.show ? 'text' : 'password'}
+                                                value={superuserVerify.password}
+                                                placeholder="Masukkan password superuser Anda"
+                                                onChange={e => setSuperuserVerify(p => ({ ...p, password: e.target.value }))}
+                                                onKeyDown={e => { if (e.key === 'Enter') verifySuperuserPassword(); }}
+                                                autoFocus
+                                            />
+                                            <button onClick={() => setSuperuserVerify(p => ({ ...p, show: !p.show }))}
+                                                className="password-toggle-btn">
+                                                {superuserVerify.show ? <EyeOff size={16} /> : <Eye size={16} />}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <button className="btn btn-primary"
+                                        style={{
+                                            width: '100%', justifyContent: 'center',
+                                            background: 'linear-gradient(135deg, #f59e0b, #d97706)'
+                                        }}
+                                        onClick={verifySuperuserPassword}
+                                        disabled={!superuserVerify.password}>
+                                        <Shield size={16} /> Verifikasi & Lanjutkan
+                                    </button>
+                                </div>
+                            ) : (
+                                /* ===== STEP 2: EDIT FORM (after verified) ===== */
+                                <>
+                                    {/* Verified badge */}
+                                    <div style={{
+                                        display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16,
+                                        padding: '8px 14px', borderRadius: 'var(--radius-sm)',
+                                        background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)',
+                                        fontSize: '0.78rem', color: '#16a34a', fontWeight: 600
+                                    }}>
+                                        <Check size={14} /> Verifikasi berhasil — Anda dapat mengubah data pengguna
+                                    </div>
+
+                                    {/* Name */}
+                                    <div className="form-group">
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <Edit2 size={14} /> Nama Lengkap
+                                        </label>
+                                        <input type="text" value={credentialForm.name}
+                                            placeholder="Masukkan nama lengkap"
+                                            onChange={e => setCredentialForm(p => ({ ...p, name: e.target.value }))} />
+                                        {credentialForm.name.trim() !== (credentialUser.name || '') && credentialForm.name.trim() && (
+                                            <div style={{ fontSize: '0.75rem', color: '#d97706', marginTop: 4 }}>
+                                                ⚠️ Nama akan diubah dari <strong>{credentialUser.name || '(kosong)'}</strong> ke <strong>{credentialForm.name.trim()}</strong>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Email */}
+                                    <div className="form-group">
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <Mail size={14} /> Email
+                                        </label>
+                                        <input type="email" value={credentialForm.email}
+                                            placeholder="email@contoh.com"
+                                            onChange={e => setCredentialForm(p => ({ ...p, email: e.target.value }))} />
+                                        {credentialForm.email.trim() !== (credentialUser.email || '') && (
+                                            <div style={{ fontSize: '0.75rem', color: '#d97706', marginTop: 4 }}>
+                                                ⚠️ Email akan diubah dari <strong>{credentialUser.email || '(kosong)'}</strong> ke <strong>{credentialForm.email.trim() || '(kosong)'}</strong>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div style={{ height: 1, background: 'var(--gray-200)', margin: '16px 0' }} />
+
+                                    {/* Password */}
+                                    <div className="form-group">
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <Key size={14} /> Password Baru
+                                        </label>
+                                        <div style={{ position: 'relative' }}>
+                                            <input type={credentialShowPw ? 'text' : 'password'}
+                                                value={credentialForm.password}
+                                                placeholder="Kosongkan jika tidak ingin diubah"
+                                                onChange={e => setCredentialForm(p => ({ ...p, password: e.target.value }))} />
+                                            <button onClick={() => setCredentialShowPw(!credentialShowPw)}
+                                                className="password-toggle-btn">
+                                                {credentialShowPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                                            </button>
+                                        </div>
+                                        {/* Password strength */}
+                                        {credentialForm.password && (
+                                            <div className="password-strength">
+                                                <div className={`password-strength-bar ${credentialForm.password.length >= 10 ? 'strong' : credentialForm.password.length >= 6 ? 'medium' : 'weak'}`}
+                                                    style={{ width: credentialForm.password.length >= 10 ? '100%' : credentialForm.password.length >= 6 ? '60%' : '30%' }} />
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {credentialForm.password && (
+                                        <div className="form-group">
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <Lock size={14} /> Konfirmasi Password Baru
+                                            </label>
+                                            <input type={credentialShowPw ? 'text' : 'password'}
+                                                value={credentialForm.confirmPassword}
+                                                placeholder="Ulangi password baru"
+                                                onChange={e => setCredentialForm(p => ({ ...p, confirmPassword: e.target.value }))} />
+                                            {credentialForm.confirmPassword && credentialForm.password !== credentialForm.confirmPassword && (
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--red-500, #ef4444)', marginTop: 4 }}>
+                                                    ❌ Password tidak cocok
+                                                </div>
+                                            )}
+                                            {credentialForm.confirmPassword && credentialForm.password === credentialForm.confirmPassword && (
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--primary-600)', marginTop: 4 }}>
+                                                    ✅ Password cocok
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <button className="btn btn-primary"
+                                        style={{ width: '100%', justifyContent: 'center', marginTop: 16, background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}
+                                        onClick={saveCredentials}
+                                        disabled={savingCredential || credentialStatus.type === 'success'}>
+                                        {credentialStatus.type === 'success' ? (
+                                            <><Check size={16} /> Berhasil!</>
+                                        ) : savingCredential ? (
+                                            <><RefreshCw size={16} className="spin-icon" /> Menyimpan...</>
+                                        ) : (
+                                            <><Key size={16} /> Simpan Perubahan</>
+                                        )}
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>

@@ -18,7 +18,7 @@ export const BULAN_LIST = [
 
 export const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-export const TAHUN_DEFAULT = 2026;
+export const TAHUN_DEFAULT = new Date().getFullYear();
 
 // ===== DAILY PRICES (Supabase: harga_telur table) =====
 

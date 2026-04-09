@@ -33,7 +33,7 @@ export default function Layout({ user, onLogout }) {
             <div className="main-area">
                 <Header onMenuToggle={() => setSidebarOpen(prev => !prev)} />
                 <main className="main-content animate-in">
-                    <Outlet />
+                    <Outlet context={{ user }} />
                 </main>
             </div>
         </div>

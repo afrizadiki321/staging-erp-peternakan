@@ -17,7 +17,7 @@ const BULAN_LIST = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const TAHUN_DEFAULT = 2026;
+
 
 const PIE_COLORS = ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 
@@ -41,6 +41,7 @@ export default function Pengeluaran() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [bulan, setBulan] = useState(new Date().getMonth());
+    const [tahun, setTahun] = useState(new Date().getFullYear());
     const [searchQuery, setSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState('pengeluaran'); // 'pengeluaran' | 'ransum'
     const [activeRansumKandangId, setActiveRansumKandangId] = useState('all');
@@ -87,7 +88,7 @@ export default function Pengeluaran() {
     const filteredPengeluaran = useMemo(() => {
         return pengeluaranData.filter(row => {
             const d = new Date(row.tanggal + 'T00:00:00');
-            const matchMonth = d.getMonth() === bulan && d.getFullYear() === TAHUN_DEFAULT;
+            const matchMonth = d.getMonth() === bulan && d.getFullYear() === tahun;
             const matchSearch = searchQuery === '' ||
                 row.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (row.keterangan && row.keterangan.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -130,7 +131,7 @@ export default function Pengeluaran() {
     const filteredRansum = useMemo(() => {
         return combinedRansumData.filter(row => {
             const d = new Date(row.tanggal + 'T00:00:00');
-            const matchMonth = d.getMonth() === bulan && d.getFullYear() === TAHUN_DEFAULT && (row.pakan_kg > 0 || row.finance_id);
+            const matchMonth = d.getMonth() === bulan && d.getFullYear() === tahun && (row.pakan_kg > 0 || row.finance_id);
             const matchKandang = activeRansumKandangId === 'all' || row.kandang_id == activeRansumKandangId;
             return matchMonth && matchKandang;
         });
@@ -146,13 +147,13 @@ export default function Pengeluaran() {
 
     const totalPengeluaranTahun = useMemo(() => {
         const pTotal = pengeluaranData
-            .filter(r => new Date(r.tanggal + 'T00:00:00').getFullYear() === TAHUN_DEFAULT)
+            .filter(r => new Date(r.tanggal + 'T00:00:00').getFullYear() === tahun)
             .reduce((s, r) => s + (r.jumlah * r.biaya), 0);
         const rTotal = combinedRansumData
-            .filter(r => new Date(r.tanggal + 'T00:00:00').getFullYear() === TAHUN_DEFAULT)
+            .filter(r => new Date(r.tanggal + 'T00:00:00').getFullYear() === tahun)
             .reduce((s, r) => s + (r.pakan_kg * r.harga), 0);
         return pTotal + rTotal;
-    }, [pengeluaranData, combinedRansumData]);
+    }, [pengeluaranData, combinedRansumData, tahun]);
 
     const totalTransaksi = filteredPengeluaran.length + filteredRansum.length;
     const avgPerTransaksi = totalTransaksi > 0 ? Math.round(grandTotalBulan / totalTransaksi) : 0;
@@ -162,11 +163,11 @@ export default function Pengeluaran() {
         return Array.from({ length: 12 }, (_, m) => {
             const pRows = pengeluaranData.filter(r => {
                 const d = new Date(r.tanggal + 'T00:00:00');
-                return d.getMonth() === m && d.getFullYear() === TAHUN_DEFAULT;
+                return d.getMonth() === m && d.getFullYear() === tahun;
             });
             const rRows = combinedRansumData.filter(r => {
                 const d = new Date(r.tanggal + 'T00:00:00');
-                return d.getMonth() === m && d.getFullYear() === TAHUN_DEFAULT;
+                return d.getMonth() === m && d.getFullYear() === tahun;
             });
             return {
                 bulan: BULAN_SHORT[m],
@@ -174,7 +175,7 @@ export default function Pengeluaran() {
                 ransum: rRows.reduce((s, r) => s + (r.pakan_kg * r.harga), 0),
             };
         });
-    }, [pengeluaranData, combinedRansumData]);
+    }, [pengeluaranData, combinedRansumData, tahun]);
 
     const categoryChart = useMemo(() => {
         const catMap = {};
@@ -343,14 +344,20 @@ export default function Pengeluaran() {
 
             {/* Month Nav */}
             <div className="produksi-month-nav">
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.max(0, b - 1))} disabled={bulan === 0}>
+                <button className="btn btn-secondary btn-sm" onClick={() => {
+                    if (bulan === 0) { setTahun(t => t - 1); setBulan(11); }
+                    else setBulan(b => b - 1);
+                }}>
                     <ChevronLeft size={16} />
                 </button>
                 <div className="produksi-month-label">
                     <Calendar size={18} />
-                    <span>{BULAN_LIST[bulan]} {TAHUN_DEFAULT}</span>
+                    <span>{BULAN_LIST[bulan]} {tahun}</span>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.min(11, b + 1))} disabled={bulan === 11}>
+                <button className="btn btn-secondary btn-sm" onClick={() => {
+                    if (bulan === 11) { setTahun(t => t + 1); setBulan(0); }
+                    else setBulan(b => b + 1);
+                }}>
                     <ChevronRight size={16} />
                 </button>
             </div>
@@ -384,7 +391,7 @@ export default function Pengeluaran() {
                 <div className="stat-card blue">
                     <div className="stat-icon blue"><TrendingDown size={22} /></div>
                     <div className="stat-content">
-                        <div className="stat-label">Total Tahun {TAHUN_DEFAULT}</div>
+                        <div className="stat-label">Total Tahun {tahun}</div>
                         <div className="stat-value pengeluaran-stat-val">{formatCurrency(totalPengeluaranTahun)}</div>
                     </div>
                 </div>
@@ -393,7 +400,7 @@ export default function Pengeluaran() {
             {/* Charts */}
             <div className="grid-2">
                 <div className="card">
-                    <div className="card-header"><h3>📊 Pengeluaran Bulanan ({TAHUN_DEFAULT})</h3></div>
+                    <div className="card-header"><h3>📊 Pengeluaran Bulanan ({tahun})</h3></div>
                     <div className="chart-container">
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={monthlyChart}>
@@ -600,7 +607,7 @@ export default function Pengeluaran() {
 
             {/* Grand Total Ringkasan */}
             <div className="pengeluaran-summary-card">
-                <h3>📊 Ringkasan Total — {BULAN_LIST[bulan]} {TAHUN_DEFAULT}</h3>
+                <h3>📊 Ringkasan Total — {BULAN_LIST[bulan]} {tahun}</h3>
                 <div className="pengeluaran-summary-rows">
                     <div className="summary-row amber-bg">
                         <span>🌾 Biaya Ransum</span>

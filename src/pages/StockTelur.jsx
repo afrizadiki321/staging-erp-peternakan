@@ -16,7 +16,7 @@ const BULAN_LIST = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const TAHUN_DEFAULT = 2026;
+
 
 const TELUR_CATEGORIES = [
     { key: 'putih', label: 'Putih', emoji: '⚪', color: '#6b7280', bgColor: '#f3f4f6' },
@@ -40,6 +40,7 @@ function formatDateShort(dateStr) {
 export default function StockTelur() {
     const [loading, setLoading] = useState(true);
     const [bulan, setBulan] = useState(new Date().getMonth());
+    const [tahun, setTahun] = useState(new Date().getFullYear());
     const [searchQuery, setSearchQuery] = useState('');
     const [viewMode, setViewMode] = useState('summary'); // 'summary' | 'detail'
 
@@ -90,7 +91,7 @@ export default function StockTelur() {
             const d = new Date(r.tanggal + 'T00:00:00');
             const m = d.getMonth();
             const y = d.getFullYear();
-            if (y !== TAHUN_DEFAULT) return;
+            if (y !== tahun) return;
             if (!result[m]) result[m] = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
             result[m].putih += parseFloat(r.kg_putih) || 0;
             result[m].krem += parseFloat(r.kg_krem) || 0;
@@ -104,7 +105,7 @@ export default function StockTelur() {
             result[m].total = result[m].total_produksi + result[m].rusak;
         });
         return result;
-    }, [produksiData]);
+    }, [produksiData, tahun]);
 
     // Monthly OUT from sales
     const monthlyStockOut = useMemo(() => {
@@ -115,7 +116,7 @@ export default function StockTelur() {
             const d = new Date(s.tanggal + 'T00:00:00');
             const m = d.getMonth();
             const y = d.getFullYear();
-            if (y !== TAHUN_DEFAULT) return;
+            if (y !== tahun) return;
             if (!result[m]) result[m] = { total_kg: 0, total_rp: 0, count: 0 };
             // Find items for this sale
             const items = salesItems.filter(i => i.sales_order_id === s.id);
@@ -132,14 +133,14 @@ export default function StockTelur() {
             const d = new Date(j.tanggal + 'T00:00:00');
             const m = d.getMonth();
             const y = d.getFullYear();
-            if (y !== TAHUN_DEFAULT) return;
+            if (y !== tahun) return;
             if (!result[m]) result[m] = { total_kg: 0, total_rp: 0, count: 0 };
             result[m].total_kg += parseFloat(j.jumlah) || 0;
             result[m].total_rp += (parseFloat(j.jumlah) || 0) * (parseFloat(j.h_jual) || 0);
             result[m].count += 1;
         });
         return result;
-    }, [salesData, salesItems, jualBeliData]);
+    }, [salesData, salesItems, jualBeliData, tahun]);
 
     // Cumulative stock (all months up to and including current month)
     const cumulativeStock = useMemo(() => {
@@ -178,7 +179,7 @@ export default function StockTelur() {
         // IN from produksi
         produksiData.forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
-            if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
+            if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const dateStr = r.tanggal;
             if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             map[dateStr].masuk.putih += parseFloat(r.kg_putih) || 0;
@@ -191,7 +192,7 @@ export default function StockTelur() {
         const completedSales = salesData.filter(s => ['Lunas', 'Dikirim'].includes(s.status));
         completedSales.forEach(s => {
             const d = new Date(s.tanggal + 'T00:00:00');
-            if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
+            if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const dateStr = s.tanggal;
             if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             const items = salesItems.filter(i => i.sales_order_id === s.id);
@@ -206,7 +207,7 @@ export default function StockTelur() {
         // OUT from jual_beli
         jualBeliData.forEach(j => {
             const d = new Date(j.tanggal + 'T00:00:00');
-            if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
+            if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const dateStr = j.tanggal;
             if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             const kg = parseFloat(j.jumlah) || 0;
@@ -260,7 +261,7 @@ export default function StockTelur() {
         // Stock IN from Produksi
         produksiData.forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
-            if (d.getMonth() !== bulan || d.getFullYear() !== TAHUN_DEFAULT) return;
+            if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const kid = r.kandang_id;
             if (map[kid]) {
                 map[kid].putih += parseFloat(r.kg_putih) || 0;
@@ -275,7 +276,7 @@ export default function StockTelur() {
         const completedSalesIds = salesData
             .filter(s => {
                 const d = new Date(s.tanggal + 'T00:00:00');
-                return d.getMonth() === bulan && d.getFullYear() === TAHUN_DEFAULT && ['Lunas', 'Dikirim'].includes(s.status);
+                return d.getMonth() === bulan && d.getFullYear() === tahun && ['Lunas', 'Dikirim'].includes(s.status);
             })
             .map(s => s.id);
 
@@ -342,14 +343,20 @@ export default function StockTelur() {
 
             {/* Month Nav */}
             <div className="produksi-month-nav">
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.max(0, b - 1))} disabled={bulan === 0}>
+                <button className="btn btn-secondary btn-sm" onClick={() => {
+                    if (bulan === 0) { setTahun(t => t - 1); setBulan(11); }
+                    else setBulan(b => b - 1);
+                }}>
                     <ChevronLeft size={16} />
                 </button>
                 <div className="produksi-month-label">
                     <Calendar size={18} />
-                    <span>{BULAN_LIST[bulan]} {TAHUN_DEFAULT}</span>
+                    <span>{BULAN_LIST[bulan]} {tahun}</span>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.min(11, b + 1))} disabled={bulan === 11}>
+                <button className="btn btn-secondary btn-sm" onClick={() => {
+                    if (bulan === 11) { setTahun(t => t + 1); setBulan(0); }
+                    else setBulan(b => b + 1);
+                }}>
                     <ChevronRight size={16} />
                 </button>
             </div>
@@ -451,7 +458,7 @@ export default function StockTelur() {
             {/* Charts */}
             <div className="grid-2">
                 <div className="card">
-                    <div className="card-header"><h3>📊 Arus Stock Bulanan ({TAHUN_DEFAULT})</h3></div>
+                    <div className="card-header"><h3>📊 Arus Stock Bulanan ({tahun})</h3></div>
                     <div className="chart-container">
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={monthlyChart}>

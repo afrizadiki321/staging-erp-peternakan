@@ -4,14 +4,17 @@
 -- =============================================
 
 -- 1. Tambah kolom password ke tabel users
-ALTER TABLE users ADD COLUMN IF NOT EXISTS password text DEFAULT 'password123';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password text DEFAULT '123;';
 
--- 2. Set default password untuk semua user yang sudah ada
--- Password default: bagian depan email + "123"
--- Contoh: budi@ayamsejahtera.co.id -> budi123
+-- 2. Set password untuk Dicky (superuser/admin)
+UPDATE users SET password = 'PeternakanSejahtera321;'
+WHERE email ILIKE 'dicky@ayamsejahtera.com';
 
+-- 3. Set default password untuk user lain (nama depan + 123)
+-- Contoh: budi@ayamsejahtera.com -> budi123
 UPDATE users SET password = CONCAT(SPLIT_PART(email, '@', 1), '123')
-WHERE password IS NULL OR password = 'password123';
+WHERE email NOT ILIKE 'dicky@ayamsejahtera.com'
+  AND (password IS NULL OR password = '123;');
 
 -- Verifikasi hasilnya
 -- SELECT id, name, email, password, role FROM users;

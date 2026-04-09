@@ -15,6 +15,7 @@ import FlowBar from '../components/FlowBar';
 
 export default function PerTelur() {
     const [bulan, setBulan] = useState(new Date().getMonth());
+    const [tahun, setTahun] = useState(new Date().getFullYear());
     const [loading, setLoading] = useState(true);
 
     // Kandang list
@@ -433,9 +434,9 @@ export default function PerTelur() {
 
             {/* Month Navigation */}
             <div className="produksi-month-nav">
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.max(0, b - 1))} disabled={bulan === 0}><ChevronLeft size={16} /></button>
-                <div className="produksi-month-label"><Calendar size={18} /><span>{BULAN_LIST[bulan]} {TAHUN_DEFAULT}</span></div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.min(11, b + 1))} disabled={bulan === 11}><ChevronRight size={16} /></button>
+                <button className="btn btn-secondary btn-sm" onClick={() => { if (bulan === 0) { setTahun(t => t - 1); setBulan(11); } else setBulan(b => b - 1); }}><ChevronLeft size={16} /></button>
+                <div className="produksi-month-label"><Calendar size={18} /><span>{BULAN_LIST[bulan]} {tahun}</span></div>
+                <button className="btn btn-secondary btn-sm" onClick={() => { if (bulan === 11) { setTahun(t => t + 1); setBulan(0); } else setBulan(b => b + 1); }}><ChevronRight size={16} /></button>
             </div>
 
             {/* Price Cards */}

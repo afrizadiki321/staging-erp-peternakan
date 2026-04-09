@@ -9,7 +9,7 @@ const BULAN_LIST = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 
-const TAHUN_DEFAULT = 2026;
+
 
 // Default kandang names
 const DEFAULT_KANDANG_NAMES = ['BAPAK 1', 'BAPAK 2', 'BAPAK 3', 'ZYDAN 1', 'ZYDAN 2', 'ADIBA', 'AQILLA', 'KANDANG 8', 'KANDANG 9', 'KANDANG 10', 'KANDANG 11', 'KANDANG 12'];
@@ -18,6 +18,7 @@ export default function ProduksiKandang() {
     const [kandangList, setKandangList] = useState([]);
     const [activeKandang, setActiveKandang] = useState(0);
     const [bulan, setBulan] = useState(new Date().getMonth());
+    const [tahun, setTahun] = useState(new Date().getFullYear());
     const [showAddKandang, setShowAddKandang] = useState(false);
     const [showAddRow, setShowAddRow] = useState(false);
     const [showEditRow, setShowEditRow] = useState(null);
@@ -78,8 +79,8 @@ export default function ProduksiKandang() {
 
         const kandang = kandangList[activeKandang];
         const kandangId = kandang.id;
-        const startDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-01`;
-        const endDate = `${TAHUN_DEFAULT}-${String(bulan + 1).padStart(2, '0')}-${new Date(TAHUN_DEFAULT, bulan + 1, 0).getDate()}`;
+        const startDate = `${tahun}-${String(bulan + 1).padStart(2, '0')}-01`;
+        const endDate = `${tahun}-${String(bulan + 1).padStart(2, '0')}-${new Date(tahun, bulan + 1, 0).getDate()}`;
 
         // Fetch current month data AND total prior deaths to compute accurate population
         const [currentRes, priorRes] = await Promise.all([
@@ -145,7 +146,7 @@ export default function ProduksiKandang() {
             setCurrentData([]);
         }
         setLoading(false);
-    }, [kandangList, activeKandang, bulan]);
+    }, [kandangList, activeKandang, bulan, tahun]);
 
     useEffect(() => { loadKandang(); }, [loadKandang]);
     useEffect(() => { if (kandangList.length > 0) loadProduksiData(); }, [loadProduksiData, kandangList]);
@@ -378,7 +379,7 @@ export default function ProduksiKandang() {
             <div className="page-header">
                 <div className="page-header-row">
                     <div>
-                        <h2>🏭 Produksi Ayam Ternak {TAHUN_DEFAULT}</h2>
+                        <h2>🏭 Produksi Ayam Ternak {tahun}</h2>
                         <p>Data produksi harian per kandang</p>
                     </div>
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -394,14 +395,20 @@ export default function ProduksiKandang() {
 
             {/* Month Navigation */}
             <div className="produksi-month-nav">
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.max(0, b - 1))} disabled={bulan === 0}>
+                <button className="btn btn-secondary btn-sm" onClick={() => {
+                    if (bulan === 0) { setTahun(t => t - 1); setBulan(11); }
+                    else setBulan(b => b - 1);
+                }}>
                     <ChevronLeft size={16} />
                 </button>
                 <div className="produksi-month-label">
                     <Calendar size={18} />
-                    <span>{BULAN_LIST[bulan]} {TAHUN_DEFAULT}</span>
+                    <span>{BULAN_LIST[bulan]} {tahun}</span>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setBulan(b => Math.min(11, b + 1))} disabled={bulan === 11}>
+                <button className="btn btn-secondary btn-sm" onClick={() => {
+                    if (bulan === 11) { setTahun(t => t + 1); setBulan(0); }
+                    else setBulan(b => b + 1);
+                }}>
                     <ChevronRight size={16} />
                 </button>
             </div>
@@ -464,7 +471,7 @@ export default function ProduksiKandang() {
             <div className="data-table-card" style={{ marginTop: 0 }}>
                 <div className="data-table-header">
                     <h3>
-                        <span style={{ color: 'var(--primary-600)' }}>{currentKandang?.nama}</span> — {BULAN_LIST[bulan]} {TAHUN_DEFAULT}
+                        <span style={{ color: 'var(--primary-600)' }}>{currentKandang?.nama}</span> — {BULAN_LIST[bulan]} {tahun}
                     </h3>
                     <span className="badge badge-green">{currentData.length} data</span>
                 </div>

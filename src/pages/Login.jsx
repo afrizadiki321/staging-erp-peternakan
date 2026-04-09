@@ -49,7 +49,7 @@ export default function Login({ onLogin }) {
                         // Password column not migrated yet, check against admin_password from app_settings
                         try {
                             const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
-                            const adminPassword = pwData?.value || 'admin123';
+                            const adminPassword = pwData?.value || '123;';
                             if (password !== adminPassword) {
                                 setError('Password salah.');
                                 setIsLoading(false);
@@ -57,7 +57,7 @@ export default function Login({ onLogin }) {
                             }
                         } catch (e) {
                             // If app_settings also fails, accept default password
-                            if (password !== 'admin123') {
+                            if (password !== '123;') {
                                 setError('Password salah.');
                                 setIsLoading(false);
                                 return;
@@ -86,7 +86,7 @@ export default function Login({ onLogin }) {
                 }
 
                 // User not found in users table, try legacy admin login
-                let adminPassword = 'admin123';
+                let adminPassword = '123;';
                 try {
                     const { data } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
                     if (data?.value) adminPassword = data.value;
@@ -109,7 +109,7 @@ export default function Login({ onLogin }) {
                 setIsLoading(false);
             } catch (err) {
                 // Complete failure - try legacy admin login
-                if (email === 'admin@ayamku.com' && password === 'admin123') {
+                if (email === 'admin@ayamku.com' && password === '123;') {
                     onLogin({ name: 'Administrator', role: 'Administrator', email });
                     navigate('/');
                 } else {
@@ -119,7 +119,7 @@ export default function Login({ onLogin }) {
             }
         } else {
             // Fallback tanpa Supabase
-            if (email === 'admin@ayamku.com' && password === 'admin123') {
+            if (email === 'admin@ayamku.com' && password === '123;') {
                 onLogin({ name: 'Administrator', role: 'Administrator', email });
                 navigate('/');
             } else {
@@ -291,10 +291,10 @@ export default function Login({ onLogin }) {
                         <div className="login-demo-info">
                             <p><strong>Akun Tersedia:</strong></p>
                             <div style={{ fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
-                                <p>👤 <code>dicky@ayamsejahtera.co.id</code> <span style={{ color: '#a78bfa' }}>(Admin)</span></p>
-                                <p>👤 <code>budi@ayamsejahtera.co.id</code> <span style={{ color: '#60a5fa' }}>(Operator)</span></p>
-                                <p>👤 <code>siti@ayamsejahtera.co.id</code> <span style={{ color: '#34d399' }}>(Kasir)</span></p>
-                                <p>👤 <code>dedi@ayamsejahtera.co.id</code> <span style={{ color: '#fb923c' }}>(Petugas)</span></p>
+                                <p>👤 <code>dicky@ayamsejahtera.com</code> <span style={{ color: '#a78bfa' }}>(Admin)</span></p>
+                                <p>👤 <code>budi@ayamsejahtera.com</code> <span style={{ color: '#60a5fa' }}>(Operator)</span></p>
+                                <p>👤 <code>siti@ayamsejahtera.com</code> <span style={{ color: '#34d399' }}>(Kasir)</span></p>
+                                <p>👤 <code>dedi@ayamsejahtera.com</code> <span style={{ color: '#fb923c' }}>(Petugas)</span></p>
                             </div>
                         </div>
                     </div>
