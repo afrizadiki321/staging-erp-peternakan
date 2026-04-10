@@ -3559,13 +3559,13 @@ table {
 
 .produksi-table thead th {
   padding: 8px 8px;
-  font-size: 0.68rem;
+  font-size: 0.76rem;
   white-space: nowrap;
 }
 
 .produksi-table tbody td {
-  padding: 6px 8px;
-  font-size: 0.78rem;
+  padding: 7px 8px;
+  font-size: 0.85rem;
   white-space: nowrap;
 }
 
