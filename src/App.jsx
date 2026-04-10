@@ -20,6 +20,7 @@ import PerTelur from './pages/PerTelur';
 import KeuanganTelur from './pages/KeuanganTelur';
 import Pengeluaran from './pages/Pengeluaran';
 import StockTelur from './pages/StockTelur';
+import KesehatanAyam from './pages/KesehatanAyam';
 import { supabase } from './lib/supabaseClient';
 import { saveSession, loadSession, clearSession, canAccessRoute } from './lib/security';
 
@@ -148,6 +149,7 @@ function App() {
                 }>
                     <Route index element={<Dashboard />} />
                     <Route path="ternak" element={<RBACRoute user={user} path="/ternak"><FlockManagement /></RBACRoute>} />
+                    <Route path="kesehatan-ayam" element={<RBACRoute user={user} path="/kesehatan-ayam"><KesehatanAyam /></RBACRoute>} />
                     <Route path="produksi" element={<RBACRoute user={user} path="/produksi"><ProduksiKandang /></RBACRoute>} />
                     <Route path="per-telur" element={<RBACRoute user={user} path="/per-telur"><PerTelur /></RBACRoute>} />
                     <Route path="keuangan-telur" element={<RBACRoute user={user} path="/keuangan-telur"><KeuanganTelur /></RBACRoute>} />

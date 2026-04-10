@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, Bird, Package, ShoppingCart, Receipt,
     DollarSign, BarChart3, Settings, Store, ClipboardList, Egg, LogOut,
-    Factory, Grid3X3, Wallet, X, TrendingDown
+    Factory, Grid3X3, Wallet, X, TrendingDown, HeartPulse
 } from 'lucide-react';
 import { canAccessRoute } from '../../lib/security';
 
@@ -12,6 +12,7 @@ const navSections = [
         links: [
             { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
             { to: '/ternak', icon: Bird, label: 'Manajemen Ternak' },
+            { to: '/kesehatan-ayam', icon: HeartPulse, label: 'Kesehatan Ayam' },
         ]
     },
     {

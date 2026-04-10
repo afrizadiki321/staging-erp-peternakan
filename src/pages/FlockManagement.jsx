@@ -39,23 +39,36 @@ export default function FlockManagement() {
     async function fetchProduksiSummary() {
         if (!supabase) return;
         const now = new Date();
-        const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-        const endOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()}`;
+        const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
         const { data, error } = await supabase
             .from('produksi_harian')
-            .select('kandang_id, butir, kg, mati')
-            .gte('tanggal', startOfMonth)
-            .lte('tanggal', endOfMonth);
+            .select('kandang_id, butir, kg, mati, tanggal, jumlah_ayam')
+            .order('tanggal', { ascending: true });
 
         if (!error && data) {
             const summary = {};
             data.forEach(row => {
-                if (!summary[row.kandang_id]) summary[row.kandang_id] = { totalButir: 0, totalKg: 0, totalMati: 0, count: 0 };
-                summary[row.kandang_id].totalButir += row.butir || 0;
-                summary[row.kandang_id].totalKg += parseFloat(row.kg) || 0;
-                summary[row.kandang_id].totalMati += row.mati || 0;
-                summary[row.kandang_id].count++;
+                const kid = row.kandang_id;
+                if (!summary[kid]) summary[kid] = { 
+                    totalButirBulanIni: 0, 
+                    totalMatiBulanIni: 0, 
+                    countBulanIni: 0, 
+                    totalDeathsAllTime: 0,
+                    latestJumlah: 0
+                };
+                
+                summary[kid].totalDeathsAllTime += (row.mati || 0);
+
+                if (row.jumlah_ayam > 0) {
+                    summary[kid].latestJumlah = row.jumlah_ayam;
+                }
+
+                if (row.tanggal && row.tanggal.startsWith(currentMonthStr)) {
+                    summary[kid].totalButirBulanIni += row.butir || 0;
+                    summary[kid].totalMatiBulanIni += row.mati || 0;
+                    summary[kid].countBulanIni++;
+                }
             });
             setProduksiSummary(summary);
         }
@@ -65,8 +78,6 @@ export default function FlockManagement() {
     const [formData, setFormData] = useState({
         nama: '',
         strain: 'Hy-Line Brown',
-        jumlah: '',
-        umur: '',
         status: 'Aktif',
     });
 
@@ -84,8 +95,6 @@ export default function FlockManagement() {
                 const { error } = await supabase.from('kandang').update({
                     nama: formData.nama.trim().toUpperCase(),
                     strain: formData.strain,
-                    jumlah: parseInt(formData.jumlah) || 0,
-                    umur: formData.umur ? formData.umur + ' minggu' : '',
                     status: formData.status,
                 }).eq('id', editingId);
                 if (error) throw error;
@@ -94,8 +103,6 @@ export default function FlockManagement() {
                 const { error } = await supabase.from('kandang').insert({
                     nama: formData.nama.trim().toUpperCase(),
                     strain: formData.strain,
-                    jumlah: parseInt(formData.jumlah) || 0,
-                    umur: formData.umur ? formData.umur + ' minggu' : '',
                     status: formData.status,
                     is_active: true,
                 });
@@ -104,7 +111,7 @@ export default function FlockManagement() {
 
             setShowModal(false);
             setEditingId(null);
-            setFormData({ nama: '', strain: 'Hy-Line Brown', jumlah: '', umur: '', status: 'Aktif' });
+            setFormData({ nama: '', strain: 'Hy-Line Brown', status: 'Aktif' });
             fetchKandang();
         } catch (error) {
             console.error('Error saving kandang:', error.message);
@@ -117,8 +124,6 @@ export default function FlockManagement() {
         setFormData({
             nama: k.nama || '',
             strain: k.strain || 'Hy-Line Brown',
-            jumlah: String(k.jumlah || ''),
-            umur: (k.umur || '').replace(' minggu', ''),
             status: k.status || 'Aktif',
         });
         setShowModal(true);
@@ -141,13 +146,19 @@ export default function FlockManagement() {
         (f.strain || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const totalPopulasi = kandangData.reduce((acc, curr) => acc + (parseInt(curr.jumlah_awal) || parseInt(curr.jumlah) || 0), 0);
+    const totalPopulasi = kandangData.reduce((acc, k) => {
+        const summary = produksiSummary[k.id] || {};
+        const jumlahAwal = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
+        const populasiSaatIni = summary.latestJumlah > 0 ? summary.latestJumlah : Math.max(0, jumlahAwal - (summary.totalDeathsAllTime || 0));
+        return acc + populasiSaatIni;
+    }, 0);
     const activeCount = kandangData.filter(f => f.status === 'Aktif').length;
-    const totalMati = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalMati, 0);
+    const totalMati = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalMatiBulanIni, 0);
     const mortalitas = totalPopulasi > 0 ? ((totalMati / totalPopulasi) * 100).toFixed(2) : '0';
-    const totalButirMonth = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalButir, 0);
+    const totalButirMonth = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalButirBulanIni, 0);
+    const agvDays = Math.max(1, Object.values(produksiSummary)[0]?.countBulanIni || 1);
     const avgProduksi = totalPopulasi > 0 && Object.keys(produksiSummary).length > 0
-        ? ((totalButirMonth / (totalPopulasi * Object.values(produksiSummary)[0]?.count || 1)) * 100).toFixed(1)
+        ? ((totalButirMonth / (totalPopulasi * agvDays)) * 100).toFixed(1)
         : '0';
 
     const getStatusBadge = (status) => {
@@ -230,18 +241,30 @@ export default function FlockManagement() {
                         <tbody>
                             {filtered.map((k) => {
                                 const summary = produksiSummary[k.id] || {};
-                                const jumlah = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
-                                const butir = summary.totalButir || 0;
-                                const days = summary.count || 0;
+                                const jumlahAwal = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
+                                const jumlah = summary.latestJumlah > 0 ? summary.latestJumlah : Math.max(0, jumlahAwal - (summary.totalDeathsAllTime || 0));
+                                const butir = summary.totalButirBulanIni || 0;
+                                const days = summary.countBulanIni || 0;
                                 const prodPct = jumlah > 0 && days > 0 ? ((butir / (jumlah * days)) * 100).toFixed(1) : '0';
-                                const matiPct = jumlah > 0 ? (((summary.totalMati || 0) / jumlah) * 100).toFixed(2) : '0';
+                                const matiPct = jumlah > 0 ? (((summary.totalMatiBulanIni || 0) / jumlah) * 100).toFixed(2) : '0';
+
+                                // Hitung umur berdasarkan umur_awal dari Produksi Kandang
+                                let displayUmur = '-';
+                                if (k.umur_awal && k.tanggal_mulai) {
+                                    const start = new Date(k.tanggal_mulai);
+                                    const current = new Date();
+                                    const diffWeeks = Math.floor((current - start) / (1000 * 60 * 60 * 24 * 7));
+                                    displayUmur = `${k.umur_awal + diffWeeks} minggu`;
+                                } else if (k.umur) {
+                                    displayUmur = k.umur;
+                                }
 
                                 return (
                                     <tr key={k.id}>
                                         <td style={{ fontWeight: 600 }}>{k.nama}</td>
                                         <td>{k.strain || '-'}</td>
                                         <td>{jumlah > 0 ? jumlah.toLocaleString('id-ID') : '-'}</td>
-                                        <td>{k.umur || '-'}</td>
+                                        <td>{displayUmur}</td>
                                         <td>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                                 <div style={{ width: 60, height: 6, background: 'var(--gray-200)', borderRadius: 3, overflow: 'hidden' }}>
@@ -291,16 +314,6 @@ export default function FlockManagement() {
                                         <option>ISA Brown</option>
                                         <option>Novogen Brown</option>
                                     </select>
-                                </div>
-                                <div className="form-group">
-                                    <label>Jumlah Ekor</label>
-                                    <input name="jumlah" value={formData.jumlah} onChange={handleInputChange} type="number" placeholder="0" />
-                                </div>
-                            </div>
-                            <div className="grid-2">
-                                <div className="form-group">
-                                    <label>Umur (minggu)</label>
-                                    <input name="umur" value={formData.umur} onChange={handleInputChange} type="number" placeholder="0" />
                                 </div>
                                 <div className="form-group">
                                     <label>Status</label>

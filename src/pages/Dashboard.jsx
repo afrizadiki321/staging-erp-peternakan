@@ -71,9 +71,23 @@ export default function Dashboard() {
     // ===== CALCULATED STATS =====
     // Total Ayam = jumlah_awal dari semua kandang aktif - total kematian dari produksi
     const totalAyam = useMemo(() => {
-        const totalAwal = kandangData.reduce((a, k) => a + (parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0), 0);
-        const totalMati = produksiData.reduce((a, p) => a + (p.mati || 0), 0);
-        return Math.max(0, totalAwal - totalMati);
+        let total = 0;
+        kandangData.forEach(k => {
+            const kandangProduksi = produksiData.filter(p => p.kandang_id === k.id);
+            if (kandangProduksi.length > 0) {
+                const latestProd = kandangProduksi[kandangProduksi.length - 1];
+                if (latestProd.jumlah_ayam > 0) {
+                    total += latestProd.jumlah_ayam;
+                } else {
+                    const initial = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
+                    const deaths = kandangProduksi.reduce((acc, p) => acc + (p.mati || 0), 0);
+                    total += Math.max(0, initial - deaths);
+                }
+            } else {
+                total += parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
+            }
+        });
+        return total;
     }, [kandangData, produksiData]);
     const totalKandang = kandangData.length;
 

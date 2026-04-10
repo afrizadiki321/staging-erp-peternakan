@@ -106,22 +106,22 @@ const ROLE_PERMISSIONS = {
     'Administrator': '*', // All access
     'Pemilik': '*', // All access
     'Manajer': [
-        '/', '/ternak', '/produksi', '/per-telur', '/keuangan-telur', '/stock-telur',
+        '/', '/ternak', '/kesehatan-ayam', '/produksi', '/per-telur', '/keuangan-telur', '/stock-telur',
         '/penjualan', '/pembelian', '/pengeluaran', '/keuangan', '/laporan', '/pengaturan'
     ],
     'Supervisor': [
-        '/', '/ternak', '/produksi', '/per-telur', '/keuangan-telur', '/stock-telur',
+        '/', '/ternak', '/kesehatan-ayam', '/produksi', '/per-telur', '/keuangan-telur', '/stock-telur',
         '/penjualan', '/pembelian', '/pengeluaran', '/keuangan', '/laporan'
     ],
     'Operator': [
-        '/', '/ternak', '/produksi', '/per-telur', '/stock-telur',
+        '/', '/ternak', '/kesehatan-ayam', '/produksi', '/per-telur', '/stock-telur',
         '/penjualan', '/pembelian'
     ],
     'Kasir': [
         '/', '/penjualan', '/pembelian', '/keuangan-telur', '/stock-telur', '/keuangan'
     ],
     'Petugas Kandang': [
-        '/', '/ternak', '/produksi', '/per-telur', '/stock-telur'
+        '/', '/ternak', '/kesehatan-ayam', '/produksi', '/per-telur', '/stock-telur'
     ]
 };
 
