@@ -60,7 +60,7 @@ export default function ProduksiKandang() {
     }, []);
 
     // ===== SEED SAMPLE DATA (disabled - no more dummy data) =====
-    const seedSampleData = async () => {};
+    const seedSampleData = async () => { };
 
     // ===== HELPER: Hitung umur berdasarkan tanggal_mulai & umur_awal kandang =====
     const hitungUmur = (kandang, tanggal) => {
@@ -155,9 +155,9 @@ export default function ProduksiKandang() {
 
     const calcTotalProduksi = (form) => {
         return (parseFloat(form.kg_putih) || 0) + (parseFloat(form.kg_krem) || 0) +
-               (parseFloat(form.kg_bs) || 0) + (parseFloat(form.kg_fresh) || 0);
+            (parseFloat(form.kg_bs) || 0) + (parseFloat(form.kg_fresh) || 0);
     };
-    
+
     // Auto calculate total Keseluruhan KG from all categories including rusak
     const calcTotalKg = (form) => {
         return calcTotalProduksi(form) + (parseFloat(form.kg_rusak) || 0);
@@ -335,12 +335,14 @@ export default function ProduksiKandang() {
         }).eq('id', currentKandang.id);
         if (!error) {
             // Update local state
-            setKandangList(prev => prev.map((k, idx) => 
-                idx === activeKandang ? { ...k, ...{
-                    jumlah_awal: parseInt(kandangForm.jumlah_awal) || 0,
-                    umur_awal: parseInt(kandangForm.umur_awal) || 0,
-                    tanggal_mulai: kandangForm.tanggal_mulai || null
-                }} : k
+            setKandangList(prev => prev.map((k, idx) =>
+                idx === activeKandang ? {
+                    ...k, ...{
+                        jumlah_awal: parseInt(kandangForm.jumlah_awal) || 0,
+                        umur_awal: parseInt(kandangForm.umur_awal) || 0,
+                        tanggal_mulai: kandangForm.tanggal_mulai || null
+                    }
+                } : k
             ));
             setShowEditKandang(false);
             loadProduksiData();
@@ -425,7 +427,7 @@ export default function ProduksiKandang() {
                 <div className="stat-card blue">
                     <div className="stat-icon blue"><Egg size={22} /></div>
                     <div className="stat-content">
-                        <div className="stat-label">Total Keseluruhan KG</div>
+                        <div className="stat-label">Total KG</div>
                         <div className="stat-value">{totalKg.toFixed(1)}</div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2, lineHeight: 1.4 }}>
                             ⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)} | 🟤Rusak {totalKgRusak.toFixed(1)}
@@ -482,12 +484,12 @@ export default function ProduksiKandang() {
                             <tr>
                                 <th>No</th><th>Tanggal</th><th>Nama</th><th>Umur</th><th>Mati</th>
                                 <th>Ayam</th><th>Butir</th>
-                                <th style={{background:'#f8f8f8'}}>⚪ Ptih</th>
-                                <th style={{background:'#fffbeb'}}>🥚 Krem</th>
-                                <th style={{background:'#fef2f2'}}>🔴 BS</th>
-                                <th style={{background:'#f0fdf4'}}>🟢 Fresh</th>
-                                <th style={{background:'#f5eacb'}}>🟤 Rusak</th>
-                                <th>Total Keseluruhan</th><th>Ransum</th>
+                                <th style={{ background: '#f8f8f8' }}>⚪ Ptih</th>
+                                <th style={{ background: '#fffbeb' }}>🥚 Krem</th>
+                                <th style={{ background: '#fef2f2' }}>🔴 BS</th>
+                                <th style={{ background: '#f0fdf4' }}>🟢 Fresh</th>
+                                <th style={{ background: '#f5eacb' }}>🟤 Rusak</th>
+                                <th>Total</th><th>Ransum</th>
                                 <th>% HD</th><th>KG/1000</th><th>G/Butir</th><th>FCR</th><th>Aksi</th>
                             </tr>
                         </thead>
@@ -515,12 +517,12 @@ export default function ProduksiKandang() {
                                         <td className={row.mati > 0 ? 'cell-warning' : ''}>{row.mati || '-'}</td>
                                         <td>{formatNumber(row.ayam)}</td>
                                         <td>{formatNumber(row.butir)}</td>
-                                        <td style={{background:'#fafafa'}}>{(row.kg_putih || 0).toFixed(1)}</td>
-                                        <td style={{background:'#fffef5'}}>{(row.kg_krem || 0).toFixed(1)}</td>
-                                        <td style={{background:'#fff8f8'}}>{(row.kg_bs || 0).toFixed(1)}</td>
-                                        <td style={{background:'#f0fdf4'}}>{(row.kg_fresh || 0).toFixed(1)}</td>
-                                        <td style={{background:'#f5eacb'}}>{(row.kg_rusak || 0).toFixed(1)}</td>
-                                        <td style={{fontWeight:700, color: 'var(--primary-600)'}}>{row.kg.toFixed ? row.kg.toFixed(2) : row.kg}</td>
+                                        <td style={{ background: '#fafafa' }}>{(row.kg_putih || 0).toFixed(1)}</td>
+                                        <td style={{ background: '#fffef5' }}>{(row.kg_krem || 0).toFixed(1)}</td>
+                                        <td style={{ background: '#fff8f8' }}>{(row.kg_bs || 0).toFixed(1)}</td>
+                                        <td style={{ background: '#f0fdf4' }}>{(row.kg_fresh || 0).toFixed(1)}</td>
+                                        <td style={{ background: '#f5eacb' }}>{(row.kg_rusak || 0).toFixed(1)}</td>
+                                        <td style={{ fontWeight: 700, color: 'var(--primary-600)' }}>{row.kg.toFixed ? row.kg.toFixed(2) : row.kg}</td>
                                         <td>{row.ransum}</td>
                                         <td>{row.hd}</td>
                                         <td>{row.kg1000}</td>
@@ -618,7 +620,7 @@ export default function ProduksiKandang() {
                             </div>
                             <div style={{ padding: '12px 16px', background: 'var(--gray-50)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total Keseluruhan KG:</span>
+                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total KG:</span>
                                     <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--primary-600)' }}>{calcTotalKg(rowForm).toFixed(2)} kg</span>
                                 </div>
                                 <div style={{ fontSize: '0.78rem', color: 'var(--gray-400)' }}>

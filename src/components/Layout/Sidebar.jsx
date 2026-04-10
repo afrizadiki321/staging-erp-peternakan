@@ -74,7 +74,7 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
         <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
             <div className="sidebar-logo">
                 <div className="logo-icon">
-                    <Egg size={17} />
+                    <Egg size={15} />
                 </div>
                 <div className="logo-text">
                     <h1>AyamKu ERP</h1>
@@ -96,7 +96,7 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
                                 end={link.to === '/'}
                                 className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
                             >
-                                <span className="link-icon"><link.icon size={17} /></span>
+                                <span className="link-icon"><link.icon size={15} /></span>
                                 <span>{link.label}</span>
                                 {link.badge && <span className="badge">{link.badge}</span>}
                             </NavLink>
