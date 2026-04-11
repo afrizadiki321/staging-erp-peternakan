@@ -429,9 +429,6 @@ export default function ProduksiKandang() {
                     <div className="stat-content">
                         <div className="stat-label">Total KG</div>
                         <div className="stat-value">{totalKg.toFixed(1)}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2, lineHeight: 1.4 }}>
-                            ⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)} | 🟤Rusak {totalKgRusak.toFixed(1)}
-                        </div>
                     </div>
                 </div>
                 <div className="stat-card amber">
