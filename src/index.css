@@ -5066,3 +5066,460 @@ table {
     gap: 4px;
   }
 }
+
+/* ================================================================
+   RESPONSIVE: PRODUKSI KANDANG & KATEGORI TELUR
+================================================================ */
+
+/* ===== BASE STYLES for new classes ===== */
+.page-header-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.produksi-stats-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.pertelur-stats-grid {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 0;
+}
+
+/* ===== 1024px: Compact adjustments ===== */
+@media (max-width: 1024px) {
+  .produksi-stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .pertelur-stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .produksi-kandang-tab {
+    padding: 8px 12px;
+    font-size: 0.78rem;
+  }
+
+  .egg-price-card {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .egg-price-card-emoji {
+    font-size: 1.6rem;
+  }
+
+  .egg-price-card-price {
+    font-size: 0.95rem;
+  }
+
+  .egg-summary-bar {
+    padding: 14px 20px;
+  }
+
+  .egg-summary-value {
+    font-size: 1.15rem;
+  }
+
+  .egg-distribution-card {
+    padding: 18px;
+  }
+}
+
+/* ===== 900px: Medium tablets ===== */
+@media (max-width: 900px) {
+  .produksi-stats-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px;
+  }
+
+  .pertelur-stats-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 10px;
+  }
+
+  .produksi-table thead th {
+    font-size: 0.72rem;
+    padding: 6px 5px;
+  }
+
+  .produksi-table tbody td {
+    font-size: 0.82rem;
+    padding: 6px 5px;
+  }
+
+  .egg-distribution-legend {
+    gap: 12px;
+  }
+
+  .egg-dist-legend-item {
+    font-size: 0.78rem;
+    gap: 6px;
+  }
+}
+
+/* ===== 768px: Tablets / small laptops ===== */
+@media (max-width: 768px) {
+  /* Page header actions stack vertically */
+  .page-header-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .page-header-actions .btn {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  /* Produksi stats: 2 columns */
+  .produksi-stats-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px;
+  }
+
+  /* PerTelur stats: 2 columns */
+  .pertelur-stats-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px;
+  }
+
+  /* Kandang tabs: scroll horizontally, compact */
+  .produksi-kandang-tabs-wrapper {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .produksi-kandang-tabs-wrapper::-webkit-scrollbar {
+    display: none;
+  }
+
+  .produksi-kandang-tabs {
+    padding: 4px 4px 0;
+    gap: 1px;
+  }
+
+  .produksi-kandang-tab {
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    gap: 4px;
+  }
+
+  .produksi-kandang-tab.add-tab {
+    padding: 8px 10px;
+  }
+
+  /* Produksi table: more compact */
+  .produksi-table thead th {
+    font-size: 0.68rem;
+    padding: 6px 4px;
+    letter-spacing: -0.02em;
+  }
+
+  .produksi-table tbody td {
+    font-size: 0.78rem;
+    padding: 6px 4px;
+  }
+
+  /* Egg price cards: 2 columns */
+  .egg-price-cards {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .egg-price-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .egg-price-card-emoji {
+    font-size: 1.4rem;
+  }
+
+  .egg-price-card-price {
+    font-size: 0.9rem;
+  }
+
+  .egg-price-card-label {
+    font-size: 0.75rem;
+  }
+
+  .egg-price-card-count {
+    font-size: 0.7rem;
+  }
+
+  .egg-price-card-revenue {
+    font-size: 0.78rem;
+  }
+
+  /* Summary bar: vertical */
+  .egg-summary-bar {
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 18px;
+    text-align: center;
+    align-items: center;
+  }
+
+  .egg-summary-divider {
+    width: 50px;
+    height: 1px;
+    margin: 2px 0;
+  }
+
+  .egg-summary-value {
+    font-size: 1.1rem;
+  }
+
+  .egg-summary-label {
+    font-size: 0.75rem;
+  }
+
+  /* Distribution bar */
+  .egg-distribution-bar {
+    height: 36px;
+  }
+
+  .egg-dist-segment {
+    font-size: 0.7rem;
+  }
+
+  .egg-distribution-legend {
+    gap: 10px;
+  }
+
+  .egg-dist-legend-item {
+    font-size: 0.75rem;
+    gap: 5px;
+  }
+
+  /* Price dropdown mobile */
+  .price-dropdown {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    right: auto !important;
+    width: calc(100vw - 32px) !important;
+    max-width: 400px;
+    max-height: 80vh;
+    z-index: 1000;
+  }
+
+  /* Data table header compact */
+  .data-table-header h3 {
+    font-size: 0.85rem;
+  }
+}
+
+/* ===== 480px: Mobile phones ===== */
+@media (max-width: 480px) {
+  /* Page header actions: full width, stack */
+  .page-header-actions {
+    flex-direction: column;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .page-header-actions .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 10px 14px;
+    font-size: 0.82rem;
+  }
+
+  /* Produksi stats: 2 columns, compact */
+  .produksi-stats-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px;
+  }
+
+  /* PerTelur stats: 2 columns stacked */
+  .pertelur-stats-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px;
+  }
+
+  .pertelur-stats-grid .stat-card {
+    padding: 10px 12px;
+  }
+
+  .pertelur-stats-grid .stat-value {
+    font-size: 1rem;
+  }
+
+  /* Kandang tabs even more compact */
+  .produksi-kandang-tab {
+    padding: 7px 8px;
+    font-size: 0.72rem;
+    gap: 3px;
+  }
+
+  .produksi-kandang-tab svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .produksi-kandang-tab.add-tab {
+    padding: 7px 8px;
+  }
+
+  /* Produksi table mobile */
+  .produksi-table thead th {
+    font-size: 0.62rem;
+    padding: 5px 3px;
+  }
+
+  .produksi-table tbody td {
+    font-size: 0.72rem;
+    padding: 5px 3px;
+  }
+
+  /* Egg price cards: single column */
+  .egg-price-cards {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .egg-price-card {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .egg-price-card-emoji {
+    font-size: 1.5rem;
+  }
+
+  /* Summary bar ultra compact */
+  .egg-summary-bar {
+    padding: 12px 14px;
+    gap: 8px;
+    border-radius: var(--radius-md);
+  }
+
+  .egg-summary-value {
+    font-size: 1rem;
+  }
+
+  .egg-summary-label {
+    font-size: 0.72rem;
+  }
+
+  /* Distribution */
+  .egg-distribution-card {
+    padding: 14px;
+  }
+
+  .egg-distribution-card h3 {
+    font-size: 0.88rem;
+    margin-bottom: 14px !important;
+  }
+
+  .egg-distribution-bar {
+    height: 32px;
+  }
+
+  .egg-dist-segment {
+    font-size: 0.65rem;
+    min-width: 30px !important;
+  }
+
+  .egg-distribution-legend {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .egg-dist-legend-item {
+    font-size: 0.78rem;
+    gap: 6px;
+  }
+
+  /* Price dropdown: full-width */
+  .price-dropdown {
+    width: calc(100vw - 24px) !important;
+    max-width: none;
+  }
+
+  /* Month nav compact */
+  .produksi-month-nav {
+    padding: 8px 12px;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .produksi-month-label {
+    font-size: 0.85rem;
+    min-width: 160px;
+    gap: 6px;
+  }
+
+  /* Data table card compact */
+  .data-table-card {
+    border-radius: var(--radius-md);
+  }
+
+  .data-table-header {
+    padding: 12px 14px;
+  }
+
+  .data-table-header h3 {
+    font-size: 0.82rem;
+    line-height: 1.4;
+  }
+}
+
+/* ===== 360px: Very small screens ===== */
+@media (max-width: 360px) {
+  .produksi-stats-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .pertelur-stats-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .pertelur-stats-grid .stat-card {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .egg-price-card {
+    padding: 10px 12px;
+  }
+
+  .egg-price-card-emoji {
+    font-size: 1.3rem;
+  }
+
+  .egg-price-card-price {
+    font-size: 0.85rem;
+  }
+
+  .egg-price-card-revenue {
+    font-size: 0.72rem;
+  }
+
+  .egg-summary-value {
+    font-size: 0.9rem;
+  }
+
+  .produksi-month-label {
+    font-size: 0.78rem;
+    min-width: 140px;
+  }
+
+  .produksi-kandang-tab {
+    padding: 6px 6px;
+    font-size: 0.68rem;
+  }
+}
