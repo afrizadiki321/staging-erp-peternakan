@@ -351,7 +351,7 @@ export default function PerTelur() {
                         <h2>🥚 Produksi Telur Per Kategori</h2>
                         <p>Input harian telur per KG dari 4 kategori dengan harga dinamis per tanggal</p>
                     </div>
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <div className="page-header-actions">
                         <div style={{ position: 'relative' }} ref={priceDropdownRef}>
                             <button className={`btn ${showPriceDropdown ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setShowPriceDropdown(v => !v)}>
                                 <DollarSign size={16} /> Atur Harga/KG
@@ -490,7 +490,7 @@ export default function PerTelur() {
 
             {/* Current Kandang Stats */}
             {currentKandang && (
-                <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)', marginBottom: 0 }}>
+                <div className="stats-grid pertelur-stats-grid">
                     <div className="stat-card green"><div className="stat-icon green"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Stock Dapat Dijual</div><div className="stat-value">{formatKg(kandangTotals.total)} kg</div></div></div>
                     <div className="stat-card gray"><div className="stat-icon gray"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Putih</div><div className="stat-value">{formatKg(kandangTotals.putih)} kg</div></div></div>
                     <div className="stat-card amber"><div className="stat-icon amber"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Krem</div><div className="stat-value">{formatKg(kandangTotals.krem)} kg</div></div></div>

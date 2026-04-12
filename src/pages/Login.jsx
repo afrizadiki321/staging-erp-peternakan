@@ -97,7 +97,7 @@ export default function Login({ onLogin }) {
                         // Password column not migrated yet, check against admin_password from app_settings
                         try {
                             const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
-                            const adminPassword = pwData?.value || '123;';
+                            const adminPassword = pwData?.value || import.meta.env.VITE_DEFAULT_PASSWORD || '';
                             if (password !== adminPassword) {
                                 const remaining = recordFailedLogin();
                                 setError(`Password salah.${remaining > 0 ? ` (${remaining} percobaan tersisa)` : ''}`);
@@ -105,7 +105,7 @@ export default function Login({ onLogin }) {
                                 return;
                             }
                         } catch (e) {
-                            if (password !== '123;') {
+                            if (password !== (import.meta.env.VITE_DEFAULT_PASSWORD || '')) {
                                 const remaining = recordFailedLogin();
                                 setError(`Password salah.${remaining > 0 ? ` (${remaining} percobaan tersisa)` : ''}`);
                                 setIsLoading(false);

@@ -122,7 +122,7 @@ export default function Settings() {
                 }));
 
                 setSecuritySettings({
-                    admin_password: settings.admin_password || '123;',
+                    admin_password: settings.admin_password || import.meta.env.VITE_DEFAULT_PASSWORD || '',
                     auto_logout_minutes: settings.auto_logout_minutes || '0',
                     two_factor_enabled: settings.two_factor_enabled || 'false'
                 });
@@ -304,7 +304,7 @@ export default function Settings() {
             } else {
                 // If no password column exists, try app_settings admin_password
                 const { data: pwData } = await supabase.from('app_settings').select('value').eq('key', 'admin_password').single();
-                const adminPw = pwData?.value || '123;';
+                const adminPw = pwData?.value || import.meta.env.VITE_DEFAULT_PASSWORD || '';
                 if (superuserVerify.password !== adminPw) {
                     setCredentialStatus({ type: 'error', message: 'Password superuser salah! Verifikasi gagal.' });
                     return;

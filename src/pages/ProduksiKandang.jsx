@@ -384,7 +384,7 @@ export default function ProduksiKandang() {
                         <h2>🏭 Produksi Ayam Ternak {tahun}</h2>
                         <p>Data produksi harian per kandang</p>
                     </div>
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <div className="page-header-actions">
                         <button className="btn btn-secondary" onClick={openEditKandang} title="Atur jumlah ayam awal & umur kandang">
                             ⚙️ Atur Kandang
                         </button>
@@ -416,7 +416,7 @@ export default function ProduksiKandang() {
             </div>
 
             {/* Stats */}
-            <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            <div className="stats-grid produksi-stats-grid">
                 <div className="stat-card green">
                     <div className="stat-icon green"><Egg size={22} /></div>
                     <div className="stat-content">
@@ -429,9 +429,6 @@ export default function ProduksiKandang() {
                     <div className="stat-content">
                         <div className="stat-label">Total KG</div>
                         <div className="stat-value">{totalKg.toFixed(1)}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: 2, lineHeight: 1.4 }}>
-                            ⚪{totalKgPutih.toFixed(1)} 🥚{totalKgKrem.toFixed(1)} 🔴{totalKgBs.toFixed(1)} 🟢{totalKgFresh.toFixed(1)} | 🟤Rusak {totalKgRusak.toFixed(1)}
-                        </div>
                     </div>
                 </div>
                 <div className="stat-card amber">
