@@ -29,19 +29,5 @@ dist-ssr
 !.env.example
 
 # Supabase
-supabase/.temp
-supabase/config.toml
-supabase/.branches
-supabase/migrations/*.sql
-
-# Environment variables (WAJIB!)
-.env
-.env.local
-.env.*.local
-
-# Supabase keys
-supabase/.env
-supabase_users.sql
-supabase_kg_kategori.sql
-supabase_pengeluaran.sql
-supabase_kandang_ayam.sql
+supabase/
+supabase_*.sql
