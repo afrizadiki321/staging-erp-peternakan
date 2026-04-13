@@ -69,11 +69,7 @@ export default function Pengeluaran() {
                 supabase.from('pengeluaran').select('*').order('tanggal', { ascending: false }),
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: false }),
                 supabase.from('produksi_harian').select('tanggal, pakan, kandang_id'),
-<<<<<<< HEAD
                 supabase.from('kandang').select('id, nama, is_active').order('id')
-=======
-                supabase.from('kandang').select('id, nama').eq('is_active', true).order('id')
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
             ]);
             setPengeluaranData(pengeluaranRes.data || []);
             setRansumData(ransumRes.data || []);
@@ -103,13 +99,9 @@ export default function Pengeluaran() {
     // ===== COMBINE RANSUM DATA (per kandang per tanggal) =====
     const kandangMap = useMemo(() => {
         const m = {};
-<<<<<<< HEAD
         kandangList.forEach(k => { 
             m[k.id] = { nama: k.nama, is_active: k.is_active }; 
         });
-=======
-        kandangList.forEach(k => { m[k.id] = k.nama; });
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
         return m;
     }, [kandangList]);
 
@@ -118,24 +110,17 @@ export default function Pengeluaran() {
         produksiData.forEach(r => {
             const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
             const kid = r.kandang_id;
-<<<<<<< HEAD
             if (!t || !kid) return;
             const key = `${kid}_${t}`;
             if (!map[key]) {
                 const kData = kandangMap[kid] || { nama: `Kandang ${kid}`, is_active: false };
                 map[key] = { id: key, tanggal: t, kandang_id: kid, kandang_nama: kData.nama + (!kData.is_active ? ' (Nonaktif)' : ''), pakan_kg: 0, harga: 0, finance_id: null, is_active: kData.is_active };
             }
-=======
-            if (!t || !kid || !kandangMap[kid]) return; // skip orphaned kandang
-            const key = `${kid}_${t}`;
-            if (!map[key]) map[key] = { id: key, tanggal: t, kandang_id: kid, kandang_nama: kandangMap[kid], pakan_kg: 0, harga: 0, finance_id: null };
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
             map[key].pakan_kg += (parseFloat(r.pakan) || 0);
         });
         ransumData.forEach(r => {
             const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
             const kid = r.kandang_id;
-<<<<<<< HEAD
             if (!t || !kid) return;
             const key = `${kid}_${t}`;
             if (!map[key]) {
@@ -151,18 +136,6 @@ export default function Pengeluaran() {
                 const cmp = b.tanggal.localeCompare(a.tanggal);
                 return cmp !== 0 ? cmp : (a.kandang_nama || '').localeCompare(b.kandang_nama || '');
             });
-=======
-            if (!t || !kid || !kandangMap[kid]) return; // skip orphaned kandang
-            const key = `${kid}_${t}`;
-            if (!map[key]) map[key] = { id: key, tanggal: t, kandang_id: kid, kandang_nama: kandangMap[kid], pakan_kg: 0, harga: 0, finance_id: null };
-            map[key].harga = (r.harga || 0);
-            map[key].finance_id = r.id;
-        });
-        return Object.values(map).sort((a, b) => {
-            const cmp = b.tanggal.localeCompare(a.tanggal);
-            return cmp !== 0 ? cmp : (a.kandang_nama || '').localeCompare(b.kandang_nama || '');
-        });
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
     }, [produksiData, ransumData, kandangMap]);
 
     const filteredRansum = useMemo(() => {
@@ -176,12 +149,9 @@ export default function Pengeluaran() {
 
     const sortedPengeluaran = useMemo(() => [...filteredPengeluaran].sort((a, b) => b.tanggal.localeCompare(a.tanggal)), [filteredPengeluaran]);
     const sortedRansum = useMemo(() => [...filteredRansum], [filteredRansum]); // already sorted
-<<<<<<< HEAD
     
     // UI kandang tabs only active
     const activeKandangList = useMemo(() => kandangList.filter(k => k.is_active), [kandangList]);
-=======
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
 
     // ===== TOTALS =====
     const totalPengeluaranBulan = useMemo(() => filteredPengeluaran.reduce((s, r) => s + (r.jumlah * r.biaya), 0), [filteredPengeluaran]);
@@ -565,11 +535,7 @@ export default function Pengeluaran() {
                                 <div className={`produksi-kandang-tab ${activeRansumKandangId === 'all' ? 'active' : ''}`} onClick={() => setActiveRansumKandangId('all')} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <span>Semua Kandang</span>
                                 </div>
-<<<<<<< HEAD
                                 {activeKandangList.map(k => (
-=======
-                                {kandangList.map(k => (
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
                                     <div key={k.id} className={`produksi-kandang-tab ${activeRansumKandangId == k.id ? 'active' : ''}`} onClick={() => setActiveRansumKandangId(k.id)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
                                         <span>{k.nama}</span>
                                     </div>

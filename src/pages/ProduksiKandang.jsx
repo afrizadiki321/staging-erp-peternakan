@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import React, { useState, useEffect, useCallback } from 'react';
-=======
-import { useState, useEffect, useCallback } from 'react';
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
 import { Plus, Search, X, Egg, Edit2, Trash2, ChevronLeft, ChevronRight, Home, Calendar, RefreshCw } from 'lucide-react';
 import { formatNumber } from '../data/mockData';
 import FlowBar from '../components/FlowBar';
@@ -409,6 +405,7 @@ export default function ProduksiKandang() {
         setRowForm(def);
         setShowAddRow(true);
     };
+
     return (
         <div>
             <FlowBar activeStep={1} />
@@ -540,7 +537,6 @@ export default function ProduksiKandang() {
                                     </td>
                                 </tr>
                             ) : (
-<<<<<<< HEAD
                                 currentData.map((row, idx) => {
                                     if (showEditRow === idx) {
                                         const liveStats = calculateRow(rowForm);
@@ -577,10 +573,6 @@ export default function ProduksiKandang() {
                                     }
                                     return (
                                         <tr key={row.id}>
-=======
-                                currentData.map((row, idx) => (
-                                    <tr key={row.id}>
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
                                         <td>{row.no}</td>
                                         <td>{row.tanggal_display}</td>
                                         <td>{row.nama}</td>
@@ -610,7 +602,6 @@ export default function ProduksiKandang() {
                                             </div>
                                         </td>
                                     </tr>
-<<<<<<< HEAD
                                     );
                                 })
                             )}
@@ -650,110 +641,13 @@ export default function ProduksiKandang() {
                                         </tr>
                                     );
                                 })()
-=======
-                                ))
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
                             )}
                         </tbody>
                     </table>
                 </div>
             </div>
 
-<<<<<<< HEAD
             {/* No Modal is used for Row Edit/Add anymore */}
-=======
-            {/* Add/Edit Row Modal */}
-            {(showAddRow || showEditRow !== null) && (
-                <div className="modal-overlay" onClick={() => { setShowAddRow(false); setShowEditRow(null); }}>
-                    <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 700 }}>
-                        <div className="modal-header">
-                            <h3>{showEditRow !== null ? 'Edit Data Produksi' : 'Tambah Data Produksi'}</h3>
-                            <button onClick={() => { setShowAddRow(false); setShowEditRow(null); }}><X size={20} /></button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="grid-2">
-                                <div className="form-group">
-                                    <label>Tanggal</label>
-                                    <input name="tanggal" value={rowForm.tanggal} onChange={handleRowFormChange} type="date" />
-                                </div>
-                                <div className="form-group">
-                                    <label>Kandang</label>
-                                    <input value={currentKandang?.nama || '-'} type="text" disabled style={{ background: 'var(--gray-100)', cursor: 'not-allowed' }} />
-                                </div>
-                            </div>
-                            <div className="grid-3">
-                                <div className="form-group">
-                                    <label>Umur</label>
-                                    <input name="umur" value={rowForm.umur} onChange={handleRowFormChange} type="number" placeholder="93" />
-                                </div>
-                                <div className="form-group">
-                                    <label>Mati</label>
-                                    <input name="mati" value={rowForm.mati} onChange={handleRowFormChange} type="number" placeholder="0" />
-                                </div>
-                                <div className="form-group">
-                                    <label>Jumlah Ayam</label>
-                                    <input name="ayam" value={rowForm.ayam} onChange={handleRowFormChange} type="number" placeholder="1662" />
-                                </div>
-                            </div>
-                            <div className="grid-2">
-                                <div className="form-group">
-                                    <label>Butir</label>
-                                    <input name="butir" value={rowForm.butir} onChange={handleRowFormChange} type="number" placeholder="1263" />
-                                </div>
-                                <div className="form-group">
-                                    <label>Ransum (kg)</label>
-                                    <input name="ransum" value={rowForm.ransum} onChange={handleRowFormChange} type="number" placeholder="177" />
-                                </div>
-                            </div>
-                            <div style={{ marginTop: 8, marginBottom: 8 }}>
-                                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gray-600)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    🥚 Berat Telur Per Kategori (KG)
-                                </span>
-                            </div>
-                            <div className="grid-2">
-                                <div className="form-group">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#6b7280' }}></span>Telur Putih (kg)</label>
-                                    <input name="kg_putih" value={rowForm.kg_putih} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
-                                </div>
-                                <div className="form-group">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#d97706' }}></span>Telur Krem (kg)</label>
-                                    <input name="kg_krem" value={rowForm.kg_krem} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
-                                </div>
-                            </div>
-                            <div className="grid-2">
-                                <div className="form-group">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#ef4444' }}></span>Telur BS (kg)</label>
-                                    <input name="kg_bs" value={rowForm.kg_bs} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
-                                </div>
-                                <div className="form-group">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#16a34a' }}></span>Telur Fresh (kg)</label>
-                                    <input name="kg_fresh" value={rowForm.kg_fresh} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
-                                </div>
-                                <div className="form-group">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#8b5cf6' }}></span>Telur Rusak (kg)</label>
-                                    <input name="kg_rusak" value={rowForm.kg_rusak} onChange={handleRowFormChange} type="number" step="0.01" placeholder="0.0" />
-                                </div>
-                            </div>
-                            <div style={{ padding: '12px 16px', background: 'var(--gray-50)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <span style={{ color: 'var(--gray-500)' }}>⚖️ Total KG:</span>
-                                    <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--primary-600)' }}>{calcTotalKg(rowForm).toFixed(2)} kg</span>
-                                </div>
-                                <div style={{ fontSize: '0.78rem', color: 'var(--gray-400)' }}>
-                                    💡 %HD, KG/1000, G/Butir, dan FCR dihitung otomatis dari total keseluruhan telur di atas.
-                                </div>
-                            </div>
-                        </div>
-                        <div className="modal-footer">
-                            <button className="btn btn-secondary" onClick={() => { setShowAddRow(false); setShowEditRow(null); }}>Batal</button>
-                            <button className="btn btn-primary" onClick={showEditRow !== null ? updateRow : addRow}>
-                                {showEditRow !== null ? 'Update' : 'Simpan'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
->>>>>>> af0ed1c2863c6c48b3b672470ed393bfadc7b177
 
             {/* Add Kandang Modal */}
             {showAddKandang && (
