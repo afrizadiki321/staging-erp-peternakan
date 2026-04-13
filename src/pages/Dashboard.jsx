@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Bird, Egg, TrendingUp, TrendingDown, Activity, AlertTriangle,
-    ArrowUpRight, ArrowDownRight, ShoppingCart, Plus, Loader, RefreshCw, Package
+    ArrowUpRight, ArrowDownRight, ShoppingCart, Plus, Loader, RefreshCw, Package, Scissors
 } from 'lucide-react';
 import {
     LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -72,18 +72,35 @@ export default function Dashboard() {
     const totalAyam = useMemo(() => {
         let total = 0;
         kandangData.forEach(k => {
-            const kandangProduksi = produksiData.filter(p => p.kandang_id === k.id);
+            const kandangProduksi = produksiData
+                .filter(p => p.kandang_id === k.id)
+                .sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
             let currentPop = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
-            // Since produksiData is fetched ordered ascending by tanggal
+            // Kalkulasi murni: kurangi mati + afkir secara kumulatif dari jumlah_awal
             kandangProduksi.forEach(p => {
-                currentPop -= (p.mati || 0);
-                if (p.jumlah_ayam > 0) currentPop = p.jumlah_ayam;
+                currentPop -= (p.mati || 0) + (p.afkir || 0);
             });
             total += Math.max(0, currentPop);
         });
         return total;
     }, [kandangData, produksiData]);
     const totalKandang = kandangData.length;
+
+    // Total Afkir all-time
+    const totalAfkirAllTime = useMemo(() => {
+        return produksiData.reduce((a, p) => a + (p.afkir || 0), 0);
+    }, [produksiData]);
+
+    // Total Afkir bulan ini
+    const totalAfkirBulanIni = useMemo(() => {
+        const now = new Date();
+        return produksiData
+            .filter(p => {
+                const d = new Date(p.tanggal + 'T00:00:00');
+                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            })
+            .reduce((a, p) => a + (p.afkir || 0), 0);
+    }, [produksiData]);
 
     // Produksi Telur - latest day's production in KG
     const totalProduksi = useMemo(() => {
@@ -287,6 +304,7 @@ export default function Dashboard() {
         { label: 'Total Ayam', value: formatNumber(totalAyam), icon: Bird, color: 'green', change: `${totalKandang} kandang`, up: true, route: '/ternak' },
         { label: 'Produksi Telur', value: totalProduksi.kg > 0 ? `${totalProduksi.kg.toFixed(1)} KG` : formatNumber(totalProduksi.butir), icon: Egg, color: 'amber', change: totalProduksi.tanggal ? `Terakhir: ${formatDateShort(totalProduksi.tanggal)}` : '-', up: true, route: '/produksi' },
         { label: 'Stock Telur', value: `${stockTelur.toFixed(1)} KG`, icon: Package, color: stockTelur < 50 ? 'red' : 'blue', change: stockTelur < 50 ? '⚠ Stock rendah!' : 'Tersedia', up: stockTelur >= 50, route: '/stock-telur' },
+        { label: 'Afkir Bulan Ini', value: formatNumber(totalAfkirBulanIni) + ' ekor', icon: Scissors, color: totalAfkirBulanIni > 0 ? 'amber' : 'green', change: `Total: ${formatNumber(totalAfkirAllTime)} ekor`, up: totalAfkirBulanIni === 0, route: '/afkir-ayam' },
         { label: 'Pendapatan Kotor', value: formatCurrency(totalPendapatan), icon: TrendingUp, color: 'purple', change: 'Total Pemasukan', up: true, route: '/keuangan-telur' },
         { label: 'Total Pengeluaran', value: formatCurrency(totalPengeluaran), icon: TrendingDown, color: 'red', change: 'Total Biaya & Pakan', up: false, route: '/pengeluaran' },
         { label: 'Pendapatan Bersih', value: formatCurrency(pendapatanBersih), icon: Activity, color: pendapatanBersih >= 0 ? 'green' : 'red', change: 'Profit Margin', up: pendapatanBersih >= 0, route: '/keuangan' },

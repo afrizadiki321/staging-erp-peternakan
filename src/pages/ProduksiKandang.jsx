@@ -35,10 +35,11 @@ export default function ProduksiKandang() {
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     };
     const emptyRow = {
-        tanggal: getTodayStr(), umur: '', mati: '', afkir: '', ayam: '', butir: '',
+        tanggal: getTodayStr(), umur: '', mati: '', afkir: '', butir: '',
         kg_putih: '', kg_krem: '', kg_bs: '', kg_fresh: '', kg_rusak: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
+    const [lastAyam, setLastAyam] = useState(0); // preview ayam untuk add row baru
 
     // ===== LOAD KANDANG =====
     const loadKandang = useCallback(async () => {
@@ -97,7 +98,7 @@ export default function ProduksiKandang() {
             const priorRecords = (priorRes.data || []).sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal));
             for (const r of priorRecords) {
                 priorAyam -= (r.mati || 0) + (r.afkir || 0);
-                if (r.jumlah_ayam > 0) priorAyam = r.jumlah_ayam;
+                // Tidak override dari jumlah_ayam — kalkulasi murni dari jumlah_awal
             }
             let runningAyam = Math.max(0, priorAyam);
 
@@ -131,7 +132,7 @@ export default function ProduksiKandang() {
 
             const enriched = data.map((row, idx) => {
                 runningAyam -= (row.mati || 0) + (row.afkir || 0);
-                if (row.jumlah_ayam > 0) runningAyam = row.jumlah_ayam;
+                // Tidak override dari jumlah_ayam — kalkulasi murni dari jumlah_awal
                 const ayam = Math.max(0, runningAyam);
                 const afkir = row.afkir || 0;
                 
@@ -251,7 +252,7 @@ export default function ProduksiKandang() {
             mati: parseInt(rowForm.mati) || 0,
             afkir: parseInt(rowForm.afkir) || 0,
             umur: parseInt(rowForm.umur) || 0,
-            jumlah_ayam: parseInt(rowForm.ayam) || 0
+            jumlah_ayam: 0  // 0 = gunakan kalkulasi otomatis dari jumlah_awal
         });
 
         if (!error) {
@@ -302,7 +303,7 @@ export default function ProduksiKandang() {
             mati: parseInt(rowForm.mati) || 0,
             afkir: parseInt(rowForm.afkir) || 0,
             umur: parseInt(rowForm.umur) || 0,
-            jumlah_ayam: parseInt(rowForm.ayam) || 0,
+            jumlah_ayam: 0,
         };
 
         const { error } = await supabase.from('produksi_harian').update(updatePayload).eq('id', row.id);
@@ -337,7 +338,6 @@ export default function ProduksiKandang() {
             umur: String(row.umur),
             mati: row.mati === 0 ? '' : String(row.mati),
             afkir: row.afkir === 0 ? '' : String(row.afkir),
-            ayam: String(row.ayam),
             butir: String(row.butir),
             kg_putih: String(row.kg_putih || 0),
             kg_krem: String(row.kg_krem || 0),
@@ -456,7 +456,6 @@ export default function ProduksiKandang() {
                 umur: calculatedUmur,
                 mati: '', // Kosongkan agar bisa diisi kematian hari ini
                 afkir: '', // Kosongkan agar bisa diisi afkir hari ini
-                ayam: String(lastRow.ayam) || '', 
                 butir: String(lastRow.butir) || '',
                 kg_putih: String(lastRow.kg_putih || 0),
                 kg_krem: String(lastRow.kg_krem || 0),
@@ -465,6 +464,7 @@ export default function ProduksiKandang() {
                 kg_rusak: String(lastRow.kg_rusak || 0),
                 ransum: String(lastRow.ransum || 0),
             };
+            setLastAyam(lastRow.ayam || 0);  // simpan ayam terakhir untuk preview
         }
         setRowForm(def);
         setShowAddRow(true);
@@ -622,7 +622,10 @@ export default function ProduksiKandang() {
                                                 <td><input type="number" name="umur" value={rowForm.umur} onChange={handleRowFormChange} style={st} /></td>
                                                 <td><input type="number" name="mati" value={rowForm.mati} onChange={handleRowFormChange} style={st} /></td>
                                                 <td><input type="number" name="afkir" value={rowForm.afkir} onChange={handleRowFormChange} style={{...st, background: '#fff7ed'}} placeholder="0" /></td>
-                                                <td><input type="number" name="ayam" value={rowForm.ayam} onChange={handleRowFormChange} style={{...st, minWidth: 55}} /></td>
+                                                <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--primary-700)', fontSize: '0.85rem', background: 'var(--primary-50)' }}>
+                                                    {row.ayam.toLocaleString('id-ID')}
+                                                    <div style={{ fontSize: '0.65rem', color: 'var(--gray-400)', fontWeight: 400 }}>auto</div>
+                                                </td>
                                                 <td><input type="number" name="butir" value={rowForm.butir} onChange={handleRowFormChange} style={{...st, minWidth: 50}} /></td>
                                                 <td><input type="number" name="kg_putih" step="0.01" value={rowForm.kg_putih} onChange={handleRowFormChange} style={st} /></td>
                                                 <td><input type="number" name="kg_krem" step="0.01" value={rowForm.kg_krem} onChange={handleRowFormChange} style={st} /></td>
@@ -694,7 +697,10 @@ export default function ProduksiKandang() {
                                             <td><input type="number" name="umur" value={rowForm.umur} onChange={handleRowFormChange} style={st} placeholder="Umur" /></td>
                                             <td><input type="number" name="mati" value={rowForm.mati} onChange={handleRowFormChange} style={st} placeholder="0" /></td>
                                             <td><input type="number" name="afkir" value={rowForm.afkir} onChange={handleRowFormChange} style={{...st, background: '#fff7ed'}} placeholder="0" /></td>
-                                            <td><input type="number" name="ayam" value={rowForm.ayam} onChange={handleRowFormChange} style={{...st, minWidth: 55}} /></td>
+                                            <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--primary-700)', fontSize: '0.85rem', background: 'var(--primary-50)' }}>
+                                                {Math.max(0, lastAyam - (parseInt(rowForm.mati) || 0) - (parseInt(rowForm.afkir) || 0)).toLocaleString('id-ID')}
+                                                <div style={{ fontSize: '0.65rem', color: 'var(--gray-400)', fontWeight: 400 }}>preview</div>
+                                            </td>
                                             <td><input type="number" name="butir" value={rowForm.butir} onChange={handleRowFormChange} style={{...st, minWidth: 50}} /></td>
                                             <td><input type="number" name="kg_putih" step="0.01" value={rowForm.kg_putih} onChange={handleRowFormChange} style={st} placeholder="0" /></td>
                                             <td><input type="number" name="kg_krem" step="0.01" value={rowForm.kg_krem} onChange={handleRowFormChange} style={st} placeholder="0" /></td>

@@ -43,7 +43,7 @@ export default function FlockManagement() {
 
         const { data, error } = await supabase
             .from('produksi_harian')
-            .select('kandang_id, butir, kg, mati, tanggal, jumlah_ayam')
+            .select('kandang_id, butir, kg, mati, afkir, tanggal, jumlah_ayam')
             .order('tanggal', { ascending: true });
 
         if (!error && data) {
@@ -52,7 +52,8 @@ export default function FlockManagement() {
                 const kid = row.kandang_id;
                 if (!summary[kid]) summary[kid] = { 
                     totalButirBulanIni: 0, 
-                    totalMatiBulanIni: 0, 
+                    totalMatiBulanIni: 0,
+                    totalAfkirBulanIni: 0,
                     countBulanIni: 0, 
                     history: []
                 };
@@ -62,6 +63,7 @@ export default function FlockManagement() {
                 if (row.tanggal && row.tanggal.startsWith(currentMonthStr)) {
                     summary[kid].totalButirBulanIni += row.butir || 0;
                     summary[kid].totalMatiBulanIni += row.mati || 0;
+                    summary[kid].totalAfkirBulanIni += row.afkir || 0;
                     summary[kid].countBulanIni++;
                 }
             });
@@ -145,13 +147,14 @@ export default function FlockManagement() {
         const history = (produksiSummary[k.id] || {}).history || [];
         let currentPop = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
         for (const row of history) {
-            currentPop -= (row.mati || 0);
-            if (row.jumlah_ayam > 0) currentPop = row.jumlah_ayam;
+            currentPop -= (row.mati || 0) + (row.afkir || 0);
+            // Tidak override jumlah_ayam — murni dari jumlah_awal
         }
         return acc + Math.max(0, currentPop);
     }, 0);
     const activeCount = kandangData.filter(f => f.status === 'Aktif').length;
     const totalMati = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalMatiBulanIni, 0);
+    const totalAfkir = Object.values(produksiSummary).reduce((sum, s) => sum + (s.totalAfkirBulanIni || 0), 0);
     const mortalitas = totalPopulasi > 0 ? ((totalMati / totalPopulasi) * 100).toFixed(2) : '0';
     const totalButirMonth = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalButirBulanIni, 0);
     const agvDays = Math.max(1, Object.values(produksiSummary)[0]?.countBulanIni || 1);
@@ -207,6 +210,13 @@ export default function FlockManagement() {
                         <div className="stat-value">{mortalitas}%</div>
                     </div>
                 </div>
+                <div className="stat-card amber" style={{ background: '#fff7ed' }}>
+                    <div className="stat-icon amber"><Bird size={22} /></div>
+                    <div className="stat-content">
+                        <div className="stat-label">✂️ Afkir Bulan Ini</div>
+                        <div className="stat-value">{totalAfkir.toLocaleString('id-ID')} ekor</div>
+                    </div>
+                </div>
             </div>
 
             <div className="data-table-card">
@@ -233,7 +243,9 @@ export default function FlockManagement() {
                         <thead>
                             <tr>
                                 <th>Kandang</th><th>Strain</th><th>Jumlah</th><th>Umur</th>
-                                <th>Produksi (bln ini)</th><th>Mortalitas</th><th>Status</th><th>Aksi</th>
+                                <th>Produksi (bln ini)</th><th>Mortalitas</th>
+                                <th style={{ background: '#fff7ed', color: '#c2410c' }}>✂️ Afkir</th>
+                                <th>Status</th><th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -241,8 +253,7 @@ export default function FlockManagement() {
                                 const history = (produksiSummary[k.id] || {}).history || [];
                                 let currentPop = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
                                 for (const row of history) {
-                                    currentPop -= (row.mati || 0);
-                                    if (row.jumlah_ayam > 0) currentPop = row.jumlah_ayam;
+                                    currentPop -= (row.mati || 0) + (row.afkir || 0);
                                 }
                                 const jumlah = Math.max(0, currentPop);
                                 const summary = produksiSummary[k.id] || {};
@@ -250,6 +261,7 @@ export default function FlockManagement() {
                                 const days = summary.countBulanIni || 0;
                                 const prodPct = jumlah > 0 && days > 0 ? ((butir / (jumlah * days)) * 100).toFixed(1) : '0';
                                 const matiPct = jumlah > 0 ? (((summary.totalMatiBulanIni || 0) / jumlah) * 100).toFixed(2) : '0';
+                                const afkirBulanIni = summary.totalAfkirBulanIni || 0;
 
                                 // Hitung umur berdasarkan umur_awal dari Produksi Kandang
                                 let displayUmur = '-';
@@ -281,6 +293,9 @@ export default function FlockManagement() {
                                             </div>
                                         </td>
                                         <td>{matiPct}%</td>
+                                        <td style={{ textAlign: 'center', fontWeight: afkirBulanIni > 0 ? 700 : 400, color: afkirBulanIni > 0 ? '#c2410c' : 'var(--gray-400)', background: afkirBulanIni > 0 ? '#fff7ed' : '' }}>
+                                            {afkirBulanIni > 0 ? afkirBulanIni.toLocaleString('id-ID') : '-'}
+                                        </td>
                                         <td><span className={`badge ${getStatusBadge(k.status || 'Aktif')}`}>{k.status || 'Aktif'}</span></td>
                                         <td>
                                             <div style={{ display: 'flex', gap: 4 }}>

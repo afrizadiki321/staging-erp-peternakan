@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, Bird, Package, ShoppingCart, Receipt,
     DollarSign, BarChart3, Settings, Store, ClipboardList, Egg, LogOut,
-    Factory, Grid3X3, Wallet, X, TrendingDown, HeartPulse
+    Factory, Grid3X3, Wallet, X, TrendingDown, HeartPulse, Scissors
 } from 'lucide-react';
 import { canAccessRoute } from '../../lib/security';
 
@@ -28,6 +28,7 @@ const navSections = [
         title: 'Transaksi',
         links: [
             { to: '/penjualan', icon: Receipt, label: 'Penjualan' },
+            { to: '/afkir-ayam', icon: Scissors, label: 'Afkir Ayam' },
             { to: '/pembelian', icon: ClipboardList, label: 'Pembelian' },
             { to: '/pengeluaran', icon: TrendingDown, label: 'Pengeluaran' },
             { to: '/keuangan', icon: DollarSign, label: 'Keuangan' },

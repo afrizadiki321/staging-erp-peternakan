@@ -21,6 +21,7 @@ import KeuanganTelur from './pages/KeuanganTelur';
 import Pengeluaran from './pages/Pengeluaran';
 import StockTelur from './pages/StockTelur';
 import KesehatanAyam from './pages/KesehatanAyam';
+import AfkirAyam from './pages/AfkirAyam';
 import { supabase } from './lib/supabaseClient';
 import { saveSession, loadSession, clearSession, canAccessRoute } from './lib/security';
 
@@ -155,6 +156,7 @@ function App() {
                     <Route path="keuangan-telur" element={<RBACRoute user={user} path="/keuangan-telur"><KeuanganTelur /></RBACRoute>} />
                     <Route path="stock-telur" element={<RBACRoute user={user} path="/stock-telur"><StockTelur /></RBACRoute>} />
                     <Route path="penjualan" element={<RBACRoute user={user} path="/penjualan"><Sales /></RBACRoute>} />
+                    <Route path="afkir-ayam" element={<RBACRoute user={user} path="/afkir-ayam"><AfkirAyam /></RBACRoute>} />
                     <Route path="pembelian" element={<RBACRoute user={user} path="/pembelian"><Purchases /></RBACRoute>} />
                     <Route path="pengeluaran" element={<RBACRoute user={user} path="/pengeluaran"><Pengeluaran /></RBACRoute>} />
                     <Route path="keuangan" element={<RBACRoute user={user} path="/keuangan"><Finance /></RBACRoute>} />
