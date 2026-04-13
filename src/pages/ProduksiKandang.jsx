@@ -125,12 +125,18 @@ export default function ProduksiKandang() {
                 const kg1000 = ayam > 0 ? parseFloat(((kg / ayam) * 1000).toFixed(2)) : 0;
                 const gButir = butir > 0 ? parseFloat(((kg * 1000) / butir).toFixed(2)) : 0;
                 const fcr = kg > 0 ? parseFloat((ransum / kg).toFixed(2)) : 0;
-                const d = new Date(row.tanggal);
+                
+                // Parse date safely to avoid timezone shift causing it to go backward 1 day
+                let dDisplay = row.tanggal;
+                if (row.tanggal && row.tanggal.includes('-')) {
+                    const [y, m, day] = row.tanggal.split('T')[0].split('-');
+                    dDisplay = `${parseInt(day)}/${parseInt(m)}/${y}`;
+                }
 
                 return {
                     ...row,
                     no: idx + 1,
-                    tanggal_display: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`,
+                    tanggal_display: dDisplay,
                     nama: kandang?.nama || '-',
                     umur,
                     mati: row.mati || 0,
@@ -379,13 +385,16 @@ export default function ProduksiKandang() {
         if (currentData.length > 0) {
             const lastRow = currentData[currentData.length - 1];
             
-            // Set date to next day if it's within the same month, otherwise use current date
-            const lastDate = new Date(lastRow.tanggal);
-            const nextDate = new Date(lastDate);
-            nextDate.setDate(lastDate.getDate() + 1);
             let nextDateStr = getTodayStr(); // fallback to today
-            if (nextDate.getMonth() === lastDate.getMonth()) {
-                 nextDateStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDate.getDate()).padStart(2, '0')}`;
+            if (lastRow.tanggal) {
+                 const [y, m, d] = lastRow.tanggal.split('T')[0].split('-').map(Number);
+                 const nextDate = new Date(y, m - 1, d);
+                 nextDate.setDate(nextDate.getDate() + 1); // add 1 day automatically
+                 
+                 // if still within the same month, use the incremented date
+                 if (nextDate.getMonth() === m - 1) {
+                      nextDateStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDate.getDate()).padStart(2, '0')}`;
+                 }
             }
 
             def = {
