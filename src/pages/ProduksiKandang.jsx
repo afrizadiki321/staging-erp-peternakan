@@ -35,7 +35,7 @@ export default function ProduksiKandang() {
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     };
     const emptyRow = {
-        tanggal: getTodayStr(), umur: '', mati: '', ayam: '', butir: '',
+        tanggal: getTodayStr(), umur: '', mati: '', afkir: '', ayam: '', butir: '',
         kg_putih: '', kg_krem: '', kg_bs: '', kg_fresh: '', kg_rusak: '', ransum: ''
     };
     const [rowForm, setRowForm] = useState({ ...emptyRow });
@@ -96,7 +96,7 @@ export default function ProduksiKandang() {
             let priorAyam = kandangJumlah;
             const priorRecords = (priorRes.data || []).sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal));
             for (const r of priorRecords) {
-                priorAyam -= (r.mati || 0);
+                priorAyam -= (r.mati || 0) + (r.afkir || 0);
                 if (r.jumlah_ayam > 0) priorAyam = r.jumlah_ayam;
             }
             let runningAyam = Math.max(0, priorAyam);
@@ -130,9 +130,10 @@ export default function ProduksiKandang() {
             };
 
             const enriched = data.map((row, idx) => {
-                runningAyam -= (row.mati || 0);
+                runningAyam -= (row.mati || 0) + (row.afkir || 0);
                 if (row.jumlah_ayam > 0) runningAyam = row.jumlah_ayam;
                 const ayam = Math.max(0, runningAyam);
+                const afkir = row.afkir || 0;
                 
                 // Automate age increment every 7 days from baseline
                 const umurAuto = getUmurAuto(row.tanggal);
@@ -165,6 +166,7 @@ export default function ProduksiKandang() {
                     nama: kandang?.nama || '-',
                     umur,
                     mati: row.mati || 0,
+                    afkir,
                     ayam,
                     butir,
                     kg, total_produksi, kg_putih, kg_krem, kg_bs, kg_fresh, kg_rusak,
@@ -247,7 +249,7 @@ export default function ProduksiKandang() {
             kg_rusak: parseFloat(rowForm.kg_rusak) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
             mati: parseInt(rowForm.mati) || 0,
-            afkir: 0,
+            afkir: parseInt(rowForm.afkir) || 0,
             umur: parseInt(rowForm.umur) || 0,
             jumlah_ayam: parseInt(rowForm.ayam) || 0
         });
@@ -298,6 +300,7 @@ export default function ProduksiKandang() {
             kg_rusak: parseFloat(rowForm.kg_rusak) || 0,
             pakan: parseFloat(rowForm.ransum) || 0,
             mati: parseInt(rowForm.mati) || 0,
+            afkir: parseInt(rowForm.afkir) || 0,
             umur: parseInt(rowForm.umur) || 0,
             jumlah_ayam: parseInt(rowForm.ayam) || 0,
         };
@@ -333,6 +336,7 @@ export default function ProduksiKandang() {
             nama: row.nama,
             umur: String(row.umur),
             mati: row.mati === 0 ? '' : String(row.mati),
+            afkir: row.afkir === 0 ? '' : String(row.afkir),
             ayam: String(row.ayam),
             butir: String(row.butir),
             kg_putih: String(row.kg_putih || 0),
@@ -419,6 +423,7 @@ export default function ProduksiKandang() {
     const totalProduksiKg = currentData.reduce((s, r) => s + (parseFloat(r.total_produksi) || 0), 0);
     const avgHD = currentData.length > 0 ? (currentData.reduce((s, r) => s + (parseFloat(r.hd) || 0), 0) / currentData.length) : 0;
     const totalMati = currentData.reduce((s, r) => s + (r.mati || 0), 0);
+    const totalAfkir = currentData.reduce((s, r) => s + (r.afkir || 0), 0);
 
     const handleTambahData = () => {
         let def = { ...emptyRow };
@@ -450,6 +455,7 @@ export default function ProduksiKandang() {
                 tanggal: nextDateStr,
                 umur: calculatedUmur,
                 mati: '', // Kosongkan agar bisa diisi kematian hari ini
+                afkir: '', // Kosongkan agar bisa diisi afkir hari ini
                 ayam: String(lastRow.ayam) || '', 
                 butir: String(lastRow.butir) || '',
                 kg_putih: String(lastRow.kg_putih || 0),
@@ -535,6 +541,13 @@ export default function ProduksiKandang() {
                         <div className="stat-value">{totalMati}</div>
                     </div>
                 </div>
+                <div className="stat-card amber">
+                    <div className="stat-icon amber"><Egg size={22} /></div>
+                    <div className="stat-content">
+                        <div className="stat-label">Total Afkir</div>
+                        <div className="stat-value">{totalAfkir}</div>
+                    </div>
+                </div>
             </div>
 
             {/* Kandang Tabs */}
@@ -570,6 +583,7 @@ export default function ProduksiKandang() {
                         <thead>
                             <tr>
                                 <th>No</th><th>Tanggal</th><th>Nama</th><th>Umur</th><th>Mati</th>
+                                <th style={{ background: '#fff7ed', color: '#c2410c' }}>✂️ Afkir</th>
                                 <th>Ayam</th><th>Butir</th>
                                 <th style={{ background: '#f8f8f8' }}>⚪ Ptih</th>
                                 <th style={{ background: '#fffbeb' }}>🥚 Krem</th>
@@ -583,14 +597,14 @@ export default function ProduksiKandang() {
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan="18" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
+                                    <td colSpan="19" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
                                         <RefreshCw size={18} className="spin-icon" style={{ marginRight: 8 }} />
                                         Memuat data...
                                     </td>
                                 </tr>
                             ) : currentData.length === 0 ? (
                                 <tr>
-                                    <td colSpan="18" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
+                                    <td colSpan="19" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>
                                         Belum ada data produksi untuk bulan ini. Klik "Tambah Data" untuk memulai.
                                     </td>
                                 </tr>
@@ -607,6 +621,7 @@ export default function ProduksiKandang() {
                                                 <td><span style={{fontSize: '0.8rem'}}>{currentKandang?.nama}</span></td>
                                                 <td><input type="number" name="umur" value={rowForm.umur} onChange={handleRowFormChange} style={st} /></td>
                                                 <td><input type="number" name="mati" value={rowForm.mati} onChange={handleRowFormChange} style={st} /></td>
+                                                <td><input type="number" name="afkir" value={rowForm.afkir} onChange={handleRowFormChange} style={{...st, background: '#fff7ed'}} placeholder="0" /></td>
                                                 <td><input type="number" name="ayam" value={rowForm.ayam} onChange={handleRowFormChange} style={{...st, minWidth: 55}} /></td>
                                                 <td><input type="number" name="butir" value={rowForm.butir} onChange={handleRowFormChange} style={{...st, minWidth: 50}} /></td>
                                                 <td><input type="number" name="kg_putih" step="0.01" value={rowForm.kg_putih} onChange={handleRowFormChange} style={st} /></td>
@@ -636,6 +651,7 @@ export default function ProduksiKandang() {
                                         <td>{row.nama}</td>
                                         <td>{row.umur}</td>
                                         <td className={row.mati > 0 ? 'cell-warning' : ''}>{row.mati || '-'}</td>
+                                        <td style={{ background: row.afkir > 0 ? '#fff7ed' : '', color: row.afkir > 0 ? '#c2410c' : '', fontWeight: row.afkir > 0 ? 700 : 400 }}>{row.afkir > 0 ? row.afkir : '-'}</td>
                                         <td>{formatNumber(row.ayam)}</td>
                                         <td>{formatNumber(row.butir)}</td>
                                         <td style={{ background: '#fafafa' }}>{(row.kg_putih || 0).toFixed(1)}</td>
@@ -677,6 +693,7 @@ export default function ProduksiKandang() {
                                             <td><span style={{fontSize: '0.8rem'}}>{currentKandang?.nama}</span></td>
                                             <td><input type="number" name="umur" value={rowForm.umur} onChange={handleRowFormChange} style={st} placeholder="Umur" /></td>
                                             <td><input type="number" name="mati" value={rowForm.mati} onChange={handleRowFormChange} style={st} placeholder="0" /></td>
+                                            <td><input type="number" name="afkir" value={rowForm.afkir} onChange={handleRowFormChange} style={{...st, background: '#fff7ed'}} placeholder="0" /></td>
                                             <td><input type="number" name="ayam" value={rowForm.ayam} onChange={handleRowFormChange} style={{...st, minWidth: 55}} /></td>
                                             <td><input type="number" name="butir" value={rowForm.butir} onChange={handleRowFormChange} style={{...st, minWidth: 50}} /></td>
                                             <td><input type="number" name="kg_putih" step="0.01" value={rowForm.kg_putih} onChange={handleRowFormChange} style={st} placeholder="0" /></td>

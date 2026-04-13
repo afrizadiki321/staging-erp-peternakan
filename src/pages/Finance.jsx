@@ -33,6 +33,7 @@ export default function Finance() {
     const [pengeluaranLain, setPengeluaranLain] = useState([]);
     const [produksiData, setProduksiData] = useState([]);
     const [salesOrders, setSalesOrders] = useState([]);
+    const [salesItemsAfkir, setSalesItemsAfkir] = useState([]);
     const [saldo, setSaldo] = useState(0);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -59,13 +60,14 @@ export default function Finance() {
         }
         try {
             setLoading(true);
-            const [ransumRes, jualBeliRes, pengeluaranRes, settingsRes, produksiRes, salesRes] = await Promise.all([
+            const [ransumRes, jualBeliRes, pengeluaranRes, settingsRes, produksiRes, salesRes, afkirItemsRes] = await Promise.all([
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
                 supabase.from('pengeluaran').select('*').order('tanggal', { ascending: false }),
                 supabase.from('finance_settings').select('*').eq('key', 'saldo').single(),
                 supabase.from('produksi_harian').select('tanggal, pakan, kandang_id'),
-                supabase.from('sales_orders').select('*').order('tanggal', { ascending: true })
+                supabase.from('sales_orders').select('*').order('tanggal', { ascending: true }),
+                supabase.from('sales_items').select('sales_order_id, jumlah, harga_satuan, subtotal, nama_item').ilike('nama_item', 'Ayam Afkir%')
             ]);
             if (ransumRes.error) throw ransumRes.error;
             // jualBeli and pengeluaran tables might not exist, handle gracefully
@@ -81,6 +83,7 @@ export default function Finance() {
             setPengeluaranLain(pengeluaranRes.data || []);
             setProduksiData(produksiRes.data || []);
             setSalesOrders(salesRes.data || []);
+            setSalesItemsAfkir(afkirItemsRes.data || []);
             setSaldo(settingsRes.data ? parseInt(settingsRes.data.value) || 0 : 0);
         } catch (err) {
             console.error('Error fetching finance data:', err.message);
@@ -119,11 +122,22 @@ export default function Finance() {
     const totalPengeluaranLain = useMemo(() => pengeluaranLain.reduce((s, r) => s + ((r.jumlah || 1) * (r.biaya || r.nominal || 0)), 0), [pengeluaranLain]);
 
     // Pemasukan dari sales_orders (status Lunas/Dikirim) + finance_jual_beli
+    const completedOrderIds = useMemo(() =>
+        new Set(salesOrders.filter(s => ['Lunas', 'Dikirim'].includes(s.status)).map(s => s.id))
+    , [salesOrders]);
+
     const totalSalesOrders = useMemo(() => {
         return salesOrders
             .filter(s => ['Lunas', 'Dikirim'].includes(s.status))
             .reduce((s, o) => s + (o.total || 0), 0);
     }, [salesOrders]);
+
+    // Hitung nilai Penjualan Afkir dari sales_items yang order-nya sudah Lunas/Dikirim
+    const totalPenjualanAfkir = useMemo(() => {
+        return salesItemsAfkir
+            .filter(i => completedOrderIds.has(i.sales_order_id))
+            .reduce((s, i) => s + (i.subtotal || (i.jumlah * i.harga_satuan) || 0), 0);
+    }, [salesItemsAfkir, completedOrderIds]);
 
     const pemasukanTelor = totalJualBeli + totalSalesOrders;
     const totalPemasukan = saldo + pemasukanTelor;
@@ -605,6 +619,12 @@ export default function Finance() {
                             <span style={{ fontWeight: 500 }}>Penjualan Telur</span>
                             <span style={{ fontWeight: 700, color: '#15803d' }}>+ {formatCurrency(pemasukanTelor)}</span>
                         </div>
+                        {totalPenjualanAfkir > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#fff7ed', borderRadius: 8 }}>
+                                <span style={{ fontWeight: 500 }}>🐔 Penjualan Afkir</span>
+                                <span style={{ fontWeight: 700, color: '#c2410c' }}>+ {formatCurrency(totalPenjualanAfkir)}</span>
+                            </div>
+                        )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#fef2f2', borderRadius: 8 }}>
                             <span style={{ fontWeight: 500 }}>Biaya Ransum</span>
                             <span style={{ fontWeight: 700, color: '#b91c1c' }}>- {formatCurrency(totalRansum)}</span>

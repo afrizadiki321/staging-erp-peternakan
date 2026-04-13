@@ -130,6 +130,15 @@ export default function Sales() {
                 } else {
                     items[idx].nama_item = '';
                 }
+            } else if (items[idx].jenis === 'Ayam Afkir') {
+                // Auto-set nama_item and satuan for Ayam Afkir
+                const kName = kandangList.find(k => String(k.id) === items[idx].kandang_id)?.nama || 'Kandang';
+                items[idx].satuan = 'ekor';
+                if (items[idx].kandang_id) {
+                    items[idx].nama_item = `Ayam Afkir - ${kName}`;
+                } else {
+                    items[idx].nama_item = '';
+                }
             } else if (field === 'item_id' && value) {
                 // If Lainnya and item selected from DB
                 const inv = inventoryItems.find(i => String(i.id) === value);
@@ -141,8 +150,12 @@ export default function Sales() {
             } else if (field === 'jenis') {
                 items[idx].nama_item = '';
                 items[idx].item_id = '';
+                items[idx].kandang_id = '';
                 if (value === 'Telur') {
                     items[idx].satuan = 'kg';
+                } else if (value === 'Ayam Afkir') {
+                    items[idx].satuan = 'ekor';
+                    items[idx].kategori_telur = '';
                 }
             }
             return { ...f, items };
@@ -533,6 +546,7 @@ export default function Sales() {
                                                 <label style={{ fontSize: '0.75rem' }}>Jenis</label>
                                                 <select value={item.jenis} onChange={e => updateItemRow(idx, 'jenis', e.target.value)}>
                                                     <option value="Telur">Telur (Dari Kandang)</option>
+                                                    <option value="Ayam Afkir">🐔 Ayam Afkir</option>
                                                     <option value="Lainnya">Barang Lainnya</option>
                                                 </select>
                                             </div>
@@ -553,6 +567,13 @@ export default function Sales() {
                                                             <option value="Fresh">Fresh</option>
                                                         </select>
                                                     </div>
+                                                </div>
+                                            ) : item.jenis === 'Ayam Afkir' ? (
+                                                <div className="form-group" style={{ marginBottom: 0 }}>
+                                                    <select value={item.kandang_id} onChange={e => updateItemRow(idx, 'kandang_id', e.target.value)}>
+                                                        <option value="">-- Pilih Kandang Asal --</option>
+                                                        {kandangList.map(k => <option key={k.id} value={String(k.id)}>{k.nama}</option>)}
+                                                    </select>
                                                 </div>
                                             ) : (
                                                 <div className="form-group" style={{ marginBottom: 0 }}>
