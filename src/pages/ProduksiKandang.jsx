@@ -27,6 +27,7 @@ export default function ProduksiKandang() {
     const [currentData, setCurrentData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [kandangForm, setKandangForm] = useState({ jumlah_awal: '', umur_awal: '', tanggal_mulai: '' });
+    const [kandangUmurBaseline, setKandangUmurBaseline] = useState({ tanggal: null, umur: null });
 
     // Row Form
     const getTodayStr = () => {
@@ -62,16 +63,6 @@ export default function ProduksiKandang() {
     // ===== SEED SAMPLE DATA (disabled - no more dummy data) =====
     const seedSampleData = async () => { };
 
-    // ===== HELPER: Hitung umur berdasarkan tanggal_mulai & umur_awal kandang =====
-    const hitungUmur = (kandang, tanggal) => {
-        if (!kandang?.umur_awal || !kandang?.tanggal_mulai) return 0;
-        const start = new Date(kandang.tanggal_mulai);
-        const current = new Date(tanggal);
-        const diffDays = Math.floor((current - start) / (1000 * 60 * 60 * 24));
-        const diffWeeks = Math.floor(diffDays / 7);
-        return (kandang.umur_awal || 0) + diffWeeks;
-    };
-
     // ===== LOAD PRODUKSI DATA =====
     const loadProduksiData = useCallback(async () => {
         if (!supabase || !kandangList[activeKandang]) return;
@@ -93,7 +84,7 @@ export default function ProduksiKandang() {
                 .order('tanggal'),
             supabase
                 .from('produksi_harian')
-                .select('mati')
+                .select('mati, umur, tanggal, jumlah_ayam')
                 .eq('kandang_id', kandangId)
                 .lt('tanggal', startDate)
         ]);
@@ -110,13 +101,42 @@ export default function ProduksiKandang() {
             }
             let runningAyam = Math.max(0, priorAyam);
 
+            // Establish baseline for dynamic umur calculation
+            let bDate = kandang?.tanggal_mulai;
+            let bUmur = parseInt(kandang?.umur_awal);
+            
+            if (!bDate || isNaN(bUmur) || bUmur <= 0) {
+                const priorRecordsForUmur = priorRecords.filter(r => r.umur > 0);
+                if (priorRecordsForUmur.length > 0) {
+                    bDate = priorRecordsForUmur[0].tanggal;
+                    bUmur = priorRecordsForUmur[0].umur;
+                } else {
+                    const currentRecordsForUmur = data.slice().sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal)).filter(r => r.umur > 0);
+                    if (currentRecordsForUmur.length > 0) {
+                         bDate = currentRecordsForUmur[0].tanggal;
+                         bUmur = currentRecordsForUmur[0].umur;
+                    }
+                }
+            }
+
+            setKandangUmurBaseline({ tanggal: bDate, umur: bUmur });
+
+            const getUmurAuto = (tanggal) => {
+                if (!bDate || !bUmur) return 0;
+                const startObj = new Date(bDate.split('T')[0]);
+                const currObj = new Date(tanggal.split('T')[0]);
+                const diffDays = Math.floor((currObj - startObj) / (1000 * 60 * 60 * 24));
+                return bUmur + Math.floor(diffDays / 7);
+            };
+
             const enriched = data.map((row, idx) => {
                 runningAyam -= (row.mati || 0);
                 if (row.jumlah_ayam > 0) runningAyam = row.jumlah_ayam;
                 const ayam = Math.max(0, runningAyam);
                 
-                // Use stored umur if available, otherwise compute from kandang settings
-                const umur = row.umur > 0 ? row.umur : hitungUmur(kandang, row.tanggal);
+                // Automate age increment every 7 days from baseline
+                const umurAuto = getUmurAuto(row.tanggal);
+                const umur = umurAuto > 0 ? umurAuto : (row.umur || 0);
                 const butir = row.butir || 0;
                 const kg_putih = parseFloat(row.kg_putih) || 0;
                 const kg_krem = parseFloat(row.kg_krem) || 0;
@@ -189,7 +209,22 @@ export default function ProduksiKandang() {
 
     const handleRowFormChange = (e) => {
         const { name, value } = e.target;
-        setRowForm(prev => ({ ...prev, [name]: value }));
+        setRowForm(prev => {
+            const next = { ...prev, [name]: value };
+            // Auto update umur when tanggal changes
+            if (name === 'tanggal' && kandangUmurBaseline.tanggal && kandangUmurBaseline.umur) {
+                const startObj = new Date(kandangUmurBaseline.tanggal.split('T')[0]);
+                const currObj = new Date(value.split('T')[0]);
+                if (!isNaN(currObj.getTime())) {
+                    const diffDays = Math.floor((currObj - startObj) / (1000 * 60 * 60 * 24));
+                    const newUmur = kandangUmurBaseline.umur + Math.floor(diffDays / 7);
+                    if (newUmur > 0) {
+                        next.umur = String(newUmur);
+                    }
+                }
+            }
+            return next;
+        });
     };
 
     // ===== ADD ROW =====
@@ -402,9 +437,18 @@ export default function ProduksiKandang() {
                  }
             }
 
+            let calculatedUmur = String(lastRow.umur) || '';
+            if (kandangUmurBaseline.tanggal && kandangUmurBaseline.umur) {
+                 const startObj = new Date(kandangUmurBaseline.tanggal.split('T')[0]);
+                 const currObj = new Date(nextDateStr.split('T')[0]);
+                 const diffDays = Math.floor((currObj - startObj) / (1000 * 60 * 60 * 24));
+                 const u = kandangUmurBaseline.umur + Math.floor(diffDays / 7);
+                 if (u > 0) calculatedUmur = String(u);
+            }
+
             def = {
                 tanggal: nextDateStr,
-                umur: String(lastRow.umur) || '',
+                umur: calculatedUmur,
                 mati: '', // Kosongkan agar bisa diisi kematian hari ini
                 ayam: String(lastRow.ayam) || '', 
                 butir: String(lastRow.butir) || '',
