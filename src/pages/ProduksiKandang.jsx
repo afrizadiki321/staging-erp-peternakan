@@ -100,16 +100,21 @@ export default function ProduksiKandang() {
 
         if (!currentRes.error && currentRes.data) {
             const data = currentRes.data;
-            // Calculate total deaths before this month
-            const priorDeaths = (priorRes.data || []).reduce((s, r) => s + (r.mati || 0), 0);
             const kandangJumlah = parseInt(kandang?.jumlah_awal) || parseInt(kandang?.jumlah) || 0;
-            let runningAyam = kandangJumlah - priorDeaths;
+            
+            let priorAyam = kandangJumlah;
+            const priorRecords = (priorRes.data || []).sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal));
+            for (const r of priorRecords) {
+                priorAyam -= (r.mati || 0);
+                if (r.jumlah_ayam > 0) priorAyam = r.jumlah_ayam;
+            }
+            let runningAyam = Math.max(0, priorAyam);
 
             const enriched = data.map((row, idx) => {
-                // Subtract deaths for current row
-                runningAyam = runningAyam - (row.mati || 0);
-                // Use stored jumlah_ayam if available, otherwise use computed
-                const ayam = row.jumlah_ayam > 0 ? row.jumlah_ayam : runningAyam;
+                runningAyam -= (row.mati || 0);
+                if (row.jumlah_ayam > 0) runningAyam = row.jumlah_ayam;
+                const ayam = Math.max(0, runningAyam);
+                
                 // Use stored umur if available, otherwise compute from kandang settings
                 const umur = row.umur > 0 ? row.umur : hitungUmur(kandang, row.tanggal);
                 const butir = row.butir || 0;

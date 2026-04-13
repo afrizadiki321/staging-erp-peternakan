@@ -54,15 +54,10 @@ export default function FlockManagement() {
                     totalButirBulanIni: 0, 
                     totalMatiBulanIni: 0, 
                     countBulanIni: 0, 
-                    totalDeathsAllTime: 0,
-                    latestJumlah: 0
+                    history: []
                 };
                 
-                summary[kid].totalDeathsAllTime += (row.mati || 0);
-
-                if (row.jumlah_ayam > 0) {
-                    summary[kid].latestJumlah = row.jumlah_ayam;
-                }
+                summary[kid].history.push(row);
 
                 if (row.tanggal && row.tanggal.startsWith(currentMonthStr)) {
                     summary[kid].totalButirBulanIni += row.butir || 0;
@@ -147,10 +142,13 @@ export default function FlockManagement() {
     );
 
     const totalPopulasi = kandangData.reduce((acc, k) => {
-        const summary = produksiSummary[k.id] || {};
-        const jumlahAwal = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
-        const populasiSaatIni = summary.latestJumlah > 0 ? summary.latestJumlah : Math.max(0, jumlahAwal - (summary.totalDeathsAllTime || 0));
-        return acc + populasiSaatIni;
+        const history = (produksiSummary[k.id] || {}).history || [];
+        let currentPop = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
+        for (const row of history) {
+            currentPop -= (row.mati || 0);
+            if (row.jumlah_ayam > 0) currentPop = row.jumlah_ayam;
+        }
+        return acc + Math.max(0, currentPop);
     }, 0);
     const activeCount = kandangData.filter(f => f.status === 'Aktif').length;
     const totalMati = Object.values(produksiSummary).reduce((sum, s) => sum + s.totalMatiBulanIni, 0);
@@ -240,9 +238,14 @@ export default function FlockManagement() {
                         </thead>
                         <tbody>
                             {filtered.map((k) => {
+                                const history = (produksiSummary[k.id] || {}).history || [];
+                                let currentPop = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
+                                for (const row of history) {
+                                    currentPop -= (row.mati || 0);
+                                    if (row.jumlah_ayam > 0) currentPop = row.jumlah_ayam;
+                                }
+                                const jumlah = Math.max(0, currentPop);
                                 const summary = produksiSummary[k.id] || {};
-                                const jumlahAwal = parseInt(k.jumlah_awal) || parseInt(k.jumlah) || 0;
-                                const jumlah = summary.latestJumlah > 0 ? summary.latestJumlah : Math.max(0, jumlahAwal - (summary.totalDeathsAllTime || 0));
                                 const butir = summary.totalButirBulanIni || 0;
                                 const days = summary.countBulanIni || 0;
                                 const prodPct = jumlah > 0 && days > 0 ? ((butir / (jumlah * days)) * 100).toFixed(1) : '0';
