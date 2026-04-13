@@ -34,7 +34,7 @@ export default function Reports() {
                 supabase.from('produksi_harian').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_ransum').select('*').order('tanggal', { ascending: true }),
                 supabase.from('finance_jual_beli').select('*').order('tanggal', { ascending: true }),
-                supabase.from('finance_pengeluaran_lain').select('*'),
+                supabase.from('pengeluaran').select('*'),
                 supabase.from('sales_orders').select('*').order('tanggal', { ascending: true }),
                 supabase.from('purchase_orders').select('*').order('tanggal', { ascending: true }),
             ]);
@@ -85,27 +85,51 @@ export default function Reports() {
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0, sort: key };
             monthMap[key].pendapatan += s.total || 0;
         });
-        // Pengeluaran
+        // Pengeluaran dari ransum (mengkombinasikan produksi pakan dan harga)
+        const ransumMap = {};
+        produksiData.forEach(r => {
+            const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
+            if (!t) return;
+            const kid = r.kandang_id;
+            const subkey = kid ? `${kid}_${t}` : `all_${t}`;
+            if (!ransumMap[subkey]) ransumMap[subkey] = { tanggal: t, pakan_kg: 0, harga: 0 };
+            ransumMap[subkey].pakan_kg += (parseFloat(r.pakan) || 0);
+        });
         ransumData.forEach(r => {
+            const t = r.tanggal ? r.tanggal.slice(0, 10) : null;
+            if (!t) return;
+            const kid = r.kandang_id;
+            const subkey = kid ? `${kid}_${t}` : `all_${t}`;
+            if (!ransumMap[subkey]) ransumMap[subkey] = { tanggal: t, pakan_kg: 0, harga: 0 };
+            ransumMap[subkey].harga = (r.harga || 0);
+        });
+
+        Object.values(ransumMap).forEach(r => {
             const d = new Date(r.tanggal + 'T00:00:00');
             const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0, sort: key };
-            monthMap[key].pengeluaran += (r.hendy || 0) * (r.harga || 0);
+            monthMap[key].pengeluaran += (r.pakan_kg || 0) * (r.harga || 0);
         });
+
         purchasesData.forEach(p => {
             const d = new Date(p.tanggal + 'T00:00:00');
             const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
             if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0, sort: key };
             monthMap[key].pengeluaran += p.total || 0;
         });
+
         // Spread pengeluaran lain across months
-        const totalPL = pengeluaranLain.reduce((a, p) => a + (p.nominal || 0), 0);
+        pengeluaranLain.forEach(p => {
+            if (!p.tanggal) return;
+            const d = new Date(p.tanggal + 'T00:00:00');
+            const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`;
+            if (!monthMap[key]) monthMap[key] = { bulan: getMonthName(d.getMonth()), pendapatan: 0, pengeluaran: 0, sort: key };
+            monthMap[key].pengeluaran += (p.jumlah || 1) * (p.biaya || p.nominal || 0);
+        });
+
         const entries = Object.values(monthMap);
-        if (entries.length > 0 && totalPL > 0) {
-            entries[entries.length - 1].pengeluaran += totalPL;
-        }
         return entries.sort((a, b) => (a.sort || '').localeCompare(b.sort || ''));
-    }, [jualBeliData, salesData, ransumData, purchasesData, pengeluaranLain]);
+    }, [jualBeliData, salesData, ransumData, purchasesData, pengeluaranLain, produksiData]);
 
     // ===== FLOCK PIE CHART (using kandang + produksi) =====
     const produksiByKandang = useMemo(() => {
