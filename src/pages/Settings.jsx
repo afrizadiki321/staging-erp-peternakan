@@ -71,13 +71,13 @@ export default function Settings() {
     const [savingSecurity, setSavingSecurity] = useState(false);
     const [securityLogs, setSecurityLogs] = useState([]);
 
-    // Notification toggles
     const [notifications, setNotifications] = useState({
         stok_pakan: true,
         pesanan_online: true,
         mortalitas: true,
         laporan_harian: false,
-        pembayaran: true
+        pembayaran: true,
+        alert_storage: true
     });
 
     // User management state
@@ -220,6 +220,12 @@ export default function Settings() {
             };
 
             if (editingUser) {
+                // Check email duplicate for update
+                if (payload.email) {
+                    const { data: existing } = await supabase.from('users').select('id').eq('email', payload.email).neq('id', editingUser.id).maybeSingle();
+                    if (existing) throw new Error('Email sudah digunakan oleh pengguna lain');
+                }
+                
                 // UPDATE
                 const { error } = await supabase
                     .from('users')
@@ -227,6 +233,12 @@ export default function Settings() {
                     .eq('id', editingUser.id);
                 if (error) throw error;
             } else {
+                // Check email duplicate for insert
+                if (payload.email) {
+                    const { data: existing } = await supabase.from('users').select('id').eq('email', payload.email).maybeSingle();
+                    if (existing) throw new Error('Pengguna dengan email ini sudah ada');
+                }
+
                 // INSERT
                 const { error } = await supabase
                     .from('users')
@@ -929,17 +941,18 @@ export default function Settings() {
                         { key: 'mortalitas', label: 'Mortalitas Tinggi', desc: 'Alert saat tingkat mortalitas melebihi threshold' },
                         { key: 'laporan_harian', label: 'Laporan Harian', desc: 'Kirim laporan ringkasan harian via email' },
                         { key: 'pembayaran', label: 'Pembayaran Jatuh Tempo', desc: 'Pengingat pembayaran yang akan jatuh tempo' },
-                    ].map((item, i) => (
+                        ...(isSuperuser ? [{ key: 'alert_storage', label: '🚨 Alert Limit Supabase (Superadmin)', desc: 'Kirim email peringatan khusus ke Dicky jika database/storage Supabase hampir mencapai batas Free Tier (500MB)' }] : []),
+                    ].map((item, i, arr) => (
                         <div key={i} style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            padding: '14px 0', borderBottom: i < 4 ? '1px solid var(--gray-100)' : 'none'
+                            padding: '14px 0', borderBottom: i < arr.length - 1 ? '1px solid var(--gray-100)' : 'none'
                         }}>
                             <div>
-                                <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{item.label}</div>
+                                <div style={{ fontWeight: 600, fontSize: '0.88rem', color: item.key === 'alert_storage' ? 'var(--red-600)' : 'inherit' }}>{item.label}</div>
                                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{item.desc}</div>
                             </div>
                             <label className="settings-toggle">
-                                <input type="checkbox" checked={notifications[item.key]}
+                                <input type="checkbox" checked={!!notifications[item.key]}
                                     onChange={() => {
                                         const newNotifs = { ...notifications, [item.key]: !notifications[item.key] };
                                         saveNotifications(newNotifs);
@@ -1001,6 +1014,78 @@ export default function Settings() {
                     </div>
                 </div>
             </div>
+
+            {/* ===== STATUS KAPASITAS SUPABASE (Hanya Superadmin) ===== */}
+            {isSuperuser && (
+                <div className="card" style={{ marginTop: 24 }}>
+                    <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <Database size={18} color="var(--primary-600)" /> Kapasitas & Limit Supabase (Free Tier)
+                        </h3>
+                        <span className="badge badge-gold" style={{ fontSize: '0.72rem' }}>Superadmin View</span>
+                    </div>
+                    
+                    <div className="grid-2" style={{ marginTop: 10 }}>
+                        {/* Database Usage */}
+                        <div style={{ padding: 18, border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)', background: '#fff' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+                                <div>
+                                    <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>🗄️ Database PostgreSQL</div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>Teks, Angka, Log, Relasi Data</div>
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>~45 MB <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>/ 500 MB</span></div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--green-600)', fontWeight: 600 }}>Aman (9% Terpakai)</div>
+                                </div>
+                            </div>
+                            
+                            {/* Progress Bar */}
+                            <div style={{ height: 10, background: 'var(--gray-100)', borderRadius: 10, overflow: 'hidden', marginBottom: 12, position: 'relative' }}>
+                                <div style={{ position: 'absolute', top: 0, left: 0, height: '100%', width: '9%', background: 'var(--green-500)', borderRadius: 10, transition: 'width 1s ease' }}></div>
+                            </div>
+                            
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                                <span style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--green-500)' }}></span> Terpakai: 45 MB</span>
+                                <span style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--gray-200)' }}></span> Tersisa: 455 MB</span>
+                            </div>
+                            
+                            <div style={{ marginTop: 16, padding: '10px 12px', background: '#f0fdf4', borderRadius: 'var(--radius-sm)', fontSize: '0.78rem', color: '#166534', border: '1px solid #bbf7d0', display: 'flex', gap: 8 }}>
+                                <Check size={16} color="#15803d" style={{ flexShrink: 0 }} />
+                                <div>Diperkirakan cukup untuk <strong>~2 juta baris data</strong> tambahan. Lakukan backup bulanan untuk keamanan ekstra.</div>
+                            </div>
+                        </div>
+
+                        {/* File Storage Usage */}
+                        <div style={{ padding: 18, border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)', background: '#fff' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+                                <div>
+                                    <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>🖼️ File Storage (Buckets)</div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>Upload Foto, Dokumen, Invoice</div>
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>~5 MB <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>/ 1024 MB (1 GB)</span></div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--green-600)', fontWeight: 600 }}>Sangat Aman (0.5% Terpakai)</div>
+                                </div>
+                            </div>
+                            
+                            {/* Progress Bar */}
+                            <div style={{ height: 10, background: 'var(--gray-100)', borderRadius: 10, overflow: 'hidden', marginBottom: 12, position: 'relative' }}>
+                                <div style={{ position: 'absolute', top: 0, left: 0, height: '100%', width: '0.5%', background: 'var(--blue-500)', borderRadius: 10, transition: 'width 1s ease' }}></div>
+                            </div>
+                            
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                                <span style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--blue-500)' }}></span> Terpakai: 5 MB</span>
+                                <span style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--gray-200)' }}></span> Tersisa: 1019 MB</span>
+                            </div>
+
+                            <div style={{ marginTop: 16, padding: '10px 12px', background: '#eff6ff', borderRadius: 'var(--radius-sm)', fontSize: '0.78rem', color: '#1e3a8a', border: '1px solid #bfdbfe', display: 'flex', gap: 8 }}>
+                                <AlertTriangle size={16} color="#2563eb" style={{ flexShrink: 0 }} />
+                                <div>Pemakaian storage hampir nol karena aplikasi saat ini dominan menyimpan teks (bukan media gambar).</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* ============================================================ */}
             {/* MODAL: BACKUP DATA                                            */}

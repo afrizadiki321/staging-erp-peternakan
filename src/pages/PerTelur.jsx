@@ -37,7 +37,7 @@ export default function PerTelur() {
     // Add entry modal
     const [showAddEntry, setShowAddEntry] = useState(false);
     const [showEditEntry, setShowEditEntry] = useState(null);
-    const emptyEntry = { tanggal: getTodayStr(), putih: '', krem: '', bs: '', fresh: '' };
+    const emptyEntry = { tanggal: getTodayStr(), putih: '', krem: '', bs: '', freshAwal: 0 };
     const [entryForm, setEntryForm] = useState({ ...emptyEntry });
 
     // ===== LOAD DATA FROM SUPABASE =====
@@ -138,9 +138,40 @@ export default function PerTelur() {
     const todayPrice = useMemo(() => getPriceForDate(dailyPrices, getTodayStr()), [dailyPrices]);
 
     // ===== ENTRY HANDLERS =====
-    const handleFormChange = (e) => {
+    // Ambil kg_fresh dari produksi_harian untuk digunakan sebagai freshAwal
+    const fetchFreshAwal = async (tanggal, kandangId) => {
+        if (!supabase || !kandangId || !tanggal) return 0;
+        const { data } = await supabase.from('produksi_harian')
+            .select('kg_fresh, kg_putih, kg_krem, kg_bs')
+            .eq('kandang_id', kandangId)
+            .eq('tanggal', tanggal)
+            .maybeSingle();
+        if (data) {
+            // kg_fresh mungkin sudah dikurangi jika PerTelur pernah diinput
+            // freshAwal = kg_fresh (sisa) + kg_putih + kg_krem + kg_bs (yang sudah terkategorisasi)
+            const freshawal = (parseFloat(data.kg_fresh) || 0) + (parseFloat(data.kg_putih) || 0) + (parseFloat(data.kg_krem) || 0) + (parseFloat(data.kg_bs) || 0);
+            return freshawal;
+        }
+        return 0;
+    };
+
+    const handleFormChange = async (e) => {
         const { name, value } = e.target;
-        setEntryForm(prev => ({ ...prev, [name]: value }));
+        if (name === 'tanggal' && currentKandang) {
+            // Saat tanggal diubah, fetch ulang freshAwal dari ProduksiKandang
+            const freshAwal = await fetchFreshAwal(value, currentKandang.id);
+            setEntryForm(prev => ({ ...prev, [name]: value, freshAwal }));
+        } else {
+            // freshAwal juga bisa diubah manual lewat input
+            setEntryForm(prev => ({ ...prev, [name]: value }));
+        }
+    };
+
+    // Refresh manual freshAwal dari DB
+    const refreshFreshAwal = async () => {
+        if (!currentKandang || !entryForm.tanggal) return;
+        const freshAwal = await fetchFreshAwal(entryForm.tanggal, currentKandang.id);
+        setEntryForm(prev => ({ ...prev, freshAwal }));
     };
 
     const addEntry = async () => {
@@ -148,29 +179,36 @@ export default function PerTelur() {
         const putih = parseFloat(entryForm.putih) || 0;
         const krem = parseFloat(entryForm.krem) || 0;
         const bs = parseFloat(entryForm.bs) || 0;
-        const fresh = parseFloat(entryForm.fresh) || 0;
-        const rusak = 0; // Set to 0 because entry form no longer has rusak
-        const totalKg = putih + krem + bs + fresh + rusak;
 
         // Check if produksi_harian row exists for this kandang+date
         const { data: existing } = await supabase.from('produksi_harian')
-            .select('id')
+            .select('id, kg_fresh, kg_rusak')
             .eq('kandang_id', currentKandang.id)
             .eq('tanggal', entryForm.tanggal)
             .maybeSingle();
 
+        // kg_fresh awal dari ProduksiKandang (stok fresh sebelum dikategorikan)
+        // Utamakan entryForm.freshAwal yang sudah dihitung benar oleh fetchFreshAwal
+        // (freshAwal = kg_fresh_sisa + putih + krem + bs — rekonstruksi nilai awal)
+        const kgFreshAwal = parseFloat(entryForm.freshAwal) || parseFloat(existing?.kg_fresh) || 0;
+        const rusak = parseFloat(existing?.kg_rusak) || 0;
+
+        // Sisa fresh = fresh_awal - (putih + krem + bs) yang sudah dikategorikan
+        const freshSisa = Math.max(0, kgFreshAwal - putih - krem - bs);
+        const totalKg = putih + krem + bs + freshSisa + rusak;
+
         let result;
         if (existing) {
-            // Update existing row
+            // Update existing row — fresh dikurangi otomatis oleh kategorisasi
             result = await supabase.from('produksi_harian').update({
-                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: fresh, kg_rusak: rusak, kg: totalKg
+                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg: totalKg
             }).eq('id', existing.id).select();
         } else {
-            // Insert new row
+            // Insert new row (tidak ada record ProduksiKandang sebelumnya)
             result = await supabase.from('produksi_harian').insert({
                 kandang_id: currentKandang.id,
                 tanggal: entryForm.tanggal,
-                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: fresh, kg_rusak: rusak, kg: totalKg,
+                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg_rusak: 0, kg: totalKg,
                 butir: 0, pakan: 0, mati: 0, afkir: 0
             }).select();
         }
@@ -185,16 +223,26 @@ export default function PerTelur() {
                 bs: parseFloat(data[0].kg_bs) || 0,
                 fresh: parseFloat(data[0].kg_fresh) || 0,
                 rusak: parseFloat(data[0].kg_rusak) || 0,
+                // Simpan freshAwal agar ditampilkan di tabel
+                freshAwal: kgFreshAwal,
             };
             setEggEntries(prev => {
                 const newData = { ...prev };
                 if (!newData[currentKandang.id]) newData[currentKandang.id] = {};
                 if (!newData[currentKandang.id][bulan]) newData[currentKandang.id][bulan] = [];
-                newData[currentKandang.id][bulan] = [...newData[currentKandang.id][bulan], newEntry];
+                // Ganti entry yang ada tanggalnya sama, atau tambah baru
+                const existing2 = newData[currentKandang.id][bulan].findIndex(e => e.id === newEntry.id);
+                if (existing2 >= 0) {
+                    newData[currentKandang.id][bulan][existing2] = newEntry;
+                } else {
+                    newData[currentKandang.id][bulan] = [...newData[currentKandang.id][bulan], newEntry];
+                }
                 return newData;
             });
             setEntryForm({ ...emptyEntry });
             setShowAddEntry(false);
+        } else if (error) {
+            alert('Gagal menyimpan: ' + error.message);
         }
     };
 
@@ -204,12 +252,17 @@ export default function PerTelur() {
         const putih = parseFloat(entryForm.putih) || 0;
         const krem = parseFloat(entryForm.krem) || 0;
         const bs = parseFloat(entryForm.bs) || 0;
-        const fresh = parseFloat(entryForm.fresh) || 0;
         const rusak = entry.rusak || 0; // Preserve existing rusak
-        const totalKg = putih + krem + bs + fresh + rusak;
+
+        // kg_fresh awal tersimpan di entryForm.freshAwal (diisi saat startEdit)
+        const kgFreshAwal = parseFloat(entryForm.freshAwal) || entry.freshAwal || 0;
+        // Hitung ulang sisa fresh
+        const freshSisa = Math.max(0, kgFreshAwal - putih - krem - bs);
+        const totalKg = putih + krem + bs + freshSisa + rusak;
+
         const { error } = await supabase.from('produksi_harian').update({
             tanggal: entryForm.tanggal,
-            kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: fresh, kg_rusak: rusak, kg: totalKg
+            kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg_rusak: rusak, kg: totalKg
         }).eq('id', entry.id);
 
         if (!error) {
@@ -219,17 +272,20 @@ export default function PerTelur() {
                 entries[showEditEntry] = {
                     ...entries[showEditEntry],
                     tanggal: entryForm.tanggal,
-                    putih: parseFloat(entryForm.putih) || 0,
-                    krem: parseFloat(entryForm.krem) || 0,
-                    bs: parseFloat(entryForm.bs) || 0,
-                    fresh: parseFloat(entryForm.fresh) || 0,
-                    rusak: parseFloat(entryForm.rusak) || 0,
+                    putih,
+                    krem,
+                    bs,
+                    fresh: freshSisa,
+                    rusak,
+                    freshAwal: kgFreshAwal,
                 };
                 newData[currentKandang.id][bulan] = entries;
                 return newData;
             });
             setEntryForm({ ...emptyEntry });
             setShowEditEntry(null);
+        } else {
+            alert('Gagal update: ' + error.message);
         }
     };
 
@@ -246,14 +302,23 @@ export default function PerTelur() {
         }
     };
 
-    const startEdit = (idx) => {
+    const startEdit = async (idx) => {
         const entry = currentEntries[idx];
+        // Ambil kg_fresh awal dari record produksi_harian untuk kalkulasi sisa fresh
+        // freshAwal = fresh_sisa + putih + krem + bs (rekonstruksi dari data yang ada)
+        // atau, jika tersimpan di entry.freshAwal, gunakan itu
+        let freshAwal = entry.freshAwal || 0;
+        if (!freshAwal && supabase) {
+            // Coba reconstruction: freshAwal = kg_fresh_saat_ini + putih + krem + bs
+            // Karena kg_fresh sudah dikurangi, kita perlu rekonstruksi
+            freshAwal = (entry.fresh || 0) + (entry.putih || 0) + (entry.krem || 0) + (entry.bs || 0);
+        }
         setEntryForm({
             tanggal: entry.tanggal,
-            putih: String(entry.putih),
-            krem: String(entry.krem),
-            bs: String(entry.bs),
-            fresh: String(entry.fresh),
+            putih: String(entry.putih || 0),
+            krem: String(entry.krem || 0),
+            bs: String(entry.bs || 0),
+            freshAwal: freshAwal,
         });
         setShowEditEntry(idx);
     };
@@ -330,16 +395,25 @@ export default function PerTelur() {
         return getPriceForDate(dailyPrices, entryForm.tanggal || getTodayStr());
     }, [dailyPrices, entryForm.tanggal]);
 
-    const modalTotalKg = useMemo(() => {
-        return (parseFloat(entryForm.putih) || 0) + (parseFloat(entryForm.krem) || 0) + (parseFloat(entryForm.bs) || 0) + (parseFloat(entryForm.fresh) || 0);
+    // Sisa fresh = freshAwal - (putih + krem + bs) yang dikategorikan
+    const modalFreshSisa = useMemo(() => {
+        const putih = parseFloat(entryForm.putih) || 0;
+        const krem = parseFloat(entryForm.krem) || 0;
+        const bs = parseFloat(entryForm.bs) || 0;
+        const freshAwal = parseFloat(entryForm.freshAwal) || 0;
+        return Math.max(0, freshAwal - putih - krem - bs);
     }, [entryForm]);
+
+    const modalTotalKg = useMemo(() => {
+        return (parseFloat(entryForm.putih) || 0) + (parseFloat(entryForm.krem) || 0) + (parseFloat(entryForm.bs) || 0) + modalFreshSisa;
+    }, [entryForm, modalFreshSisa]);
 
     const entryFormRevenue = useMemo(() => {
         return ((parseFloat(entryForm.putih) || 0) * entryFormPrice.putih) +
             ((parseFloat(entryForm.krem) || 0) * entryFormPrice.krem) +
             ((parseFloat(entryForm.bs) || 0) * entryFormPrice.bs) +
-            ((parseFloat(entryForm.fresh) || 0) * entryFormPrice.fresh);
-    }, [entryForm, entryFormPrice]);
+            (modalFreshSisa * entryFormPrice.fresh);
+    }, [entryForm, entryFormPrice, modalFreshSisa]);
 
     return (
         <div>
@@ -425,7 +499,12 @@ export default function PerTelur() {
                                 </div>
                             )}
                         </div>
-                        <button className="btn btn-primary" onClick={() => { setEntryForm({ ...emptyEntry }); setShowAddEntry(true); }}>
+                        <button className="btn btn-primary" onClick={async () => {
+                            const today = getTodayStr();
+                            const freshAwal = currentKandang ? await fetchFreshAwal(today, currentKandang.id) : 0;
+                            setEntryForm({ ...emptyEntry, tanggal: today, freshAwal });
+                            setShowAddEntry(true);
+                        }}>
                             <Plus size={16} /> Tambah Data
                         </button>
                     </div>
@@ -649,7 +728,7 @@ export default function PerTelur() {
                             <button onClick={() => { setShowAddEntry(false); setShowEditEntry(null); }}><X size={20} /></button>
                         </div>
                         <div className="modal-body">
-                            <div style={{ padding: '12px 16px', background: 'var(--primary-50)', borderRadius: 'var(--radius-sm)', marginBottom: 20, display: 'flex', gap: 10, alignItems: 'center' }}>
+                            <div style={{ padding: '12px 16px', background: 'var(--primary-50)', borderRadius: 'var(--radius-sm)', marginBottom: 16, display: 'flex', gap: 10, alignItems: 'center' }}>
                                 <Home size={18} color="var(--primary-600)" />
                                 <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--primary-700)' }}>Kandang: {currentKandang?.nama}</span>
                             </div>
@@ -666,10 +745,59 @@ export default function PerTelur() {
                                     <span>🟢 {formatCurrency(entryFormPrice.fresh)}/kg</span>
                                 </div>
                             </div>
-                            <div style={{ marginTop: 16, marginBottom: 8 }}>
+
+                            {/* Info & Input Fresh Awal dari ProduksiKandang */}
+                            <div style={{ marginTop: 10, padding: '12px 14px', background: parseFloat(entryForm.freshAwal) > 0 ? '#f0fdf4' : '#fef9c3', border: `1px solid ${parseFloat(entryForm.freshAwal) > 0 ? '#86efac' : '#fde047'}`, borderRadius: 'var(--radius-sm)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                                    <div>
+                                        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: parseFloat(entryForm.freshAwal) > 0 ? '#15803d' : '#92400e' }}>
+                                            🟢 Fresh Awal (dari Produksi Kandang)
+                                        </div>
+                                        <div style={{ fontSize: '0.72rem', color: '#6b7280', marginTop: 2 }}>
+                                            {parseFloat(entryForm.freshAwal) > 0
+                                                ? 'Otomatis dari data Produksi Kandang. Bisa diedit manual jika perlu.'
+                                                : '⚠️ Tidak ditemukan data Fresh untuk tanggal ini. Isi manual atau ganti tanggal.'}
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={refreshFreshAwal}
+                                        style={{ padding: '4px 10px', fontSize: '0.75rem', background: '#e0f2fe', border: '1px solid #7dd3fc', borderRadius: 6, color: '#0369a1', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                        title="Ambil ulang fresh dari Produksi Kandang"
+                                    >
+                                        🔄 Refresh
+                                    </button>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                    <input
+                                        name="freshAwal"
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        value={entryForm.freshAwal || ''}
+                                        onChange={handleFormChange}
+                                        placeholder="Masukkan fresh awal (kg)..."
+                                        style={{ flex: 1, padding: '7px 10px', border: '1px solid #86efac', borderRadius: 6, fontSize: '0.9rem', fontWeight: 600, background: 'white' }}
+                                    />
+                                    <span style={{ fontSize: '0.8rem', color: '#6b7280', whiteSpace: 'nowrap' }}>kg</span>
+                                    {parseFloat(entryForm.freshAwal) > 0 && (
+                                        <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                            <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>Sisa Fresh:</div>
+                                            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: modalFreshSisa >= 0 ? '#15803d' : '#dc2626' }}>
+                                                {formatKg(modalFreshSisa)} kg
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div style={{ marginTop: 14, marginBottom: 8 }}>
                                 <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gray-600)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <Scale size={14} /> Jumlah Telur Masuk (KG)
+                                    <Scale size={14} /> Input Kategori Telur (KG)
                                 </span>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--gray-400)', marginTop: 2 }}>
+                                    Fresh sisa akan dihitung otomatis = Fresh awal − (Putih + Krem + BS)
+                                </div>
                             </div>
                             <div className="grid-2">
                                 <div className="form-group">
@@ -686,14 +814,18 @@ export default function PerTelur() {
                                     <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#ef4444' }}></span>Telur BS (kg)</label>
                                     <input name="bs" value={entryForm.bs} onChange={handleFormChange} type="number" min="0" step="0.1" placeholder="0.0" />
                                 </div>
+                                {/* Fresh otomatis — hanya preview */}
                                 <div className="form-group">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#16a34a' }}></span>Telur Fresh (kg)</label>
-                                    <input name="fresh" value={entryForm.fresh} onChange={handleFormChange} type="number" min="0" step="0.1" placeholder="0.0" />
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#16a34a' }}></span>Fresh Sisa (otomatis)</label>
+                                    <div style={{ padding: '8px 12px', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 6, fontWeight: 700, color: '#15803d', fontSize: '0.95rem' }}>
+                                        {formatKg(modalFreshSisa)} kg
+                                        <div style={{ fontSize: '0.68rem', color: '#16a34a', fontWeight: 400 }}>dihitung otomatis</div>
+                                    </div>
                                 </div>
                             </div>
                             <div style={{ marginTop: 15, padding: 15, background: 'var(--gray-50)', borderRadius: 'var(--radius-md)' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                                    <span style={{ color: 'var(--gray-500)', fontWeight: 500 }}>⚖️ Total Input (Dapat Dijual)</span>
+                                    <span style={{ color: 'var(--gray-500)', fontWeight: 500 }}>⚖️ Total (Putih + Krem + BS + Fresh Sisa)</span>
                                     <span style={{ fontWeight: 700, fontSize: '1.05rem' }}>{formatKg(modalTotalKg)} kg</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
