@@ -3,6 +3,11 @@ import { useOutletContext } from 'react-router-dom';
 import { Settings as SettingsIcon, Building, Users, Bell, Shield, Database, Download, Upload, X, Check, AlertTriangle, Clock, Key, Smartphone, FileText, RefreshCw, Trash2, Eye, EyeOff, LogOut, History, Edit2, Plus, Phone, Mail, UserCheck, UserX, Lock, Crown } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { hashPassword, isHashed } from '../lib/security';
+import Button from '../components/atoms/Button';
+import Input from '../components/atoms/Input';
+import Badge from '../components/atoms/Badge';
+import { Card, CardHeader, CardBody } from '../components/atoms/Card';
+import Modal from '../components/molecules/Modal';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
@@ -737,47 +742,57 @@ export default function Settings() {
             </div>
 
             <div className="grid-2">
-                {/* ===== PROFIL PETERNAKAN ===== */}
-                <div className="card">
-                    <div className="card-header">
-                        <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Building size={18} /> Profil Peternakan
-                        </h3>
-                    </div>
-                    <div className="form-group">
-                        <label>Nama Peternakan</label>
-                        <input type="text" value={farmProfile.farm_name}
-                            onChange={e => setFarmProfile(p => ({ ...p, farm_name: e.target.value }))} />
-                    </div>
-                    <div className="form-group">
-                        <label>Alamat</label>
-                        <textarea rows={2} value={farmProfile.farm_address}
-                            onChange={e => setFarmProfile(p => ({ ...p, farm_address: e.target.value }))} />
-                    </div>
-                    <div className="grid-2">
-                        <div className="form-group">
-                            <label>Telepon</label>
-                            <input type="text" value={farmProfile.farm_phone}
-                                onChange={e => setFarmProfile(p => ({ ...p, farm_phone: e.target.value }))} />
+                {/* ===== PROFIL PETERNAKAN (Atomic) ===== */}
+                <Card>
+                    <CardHeader>
+                        <Building size={18} /> Profil Peternakan
+                    </CardHeader>
+                    <CardBody style={{ padding: 20 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                            <Input 
+                                label="Nama Peternakan"
+                                value={farmProfile.farm_name}
+                                onChange={e => setFarmProfile(p => ({ ...p, farm_name: e.target.value }))} 
+                            />
+                            
+                            <div className="form-group" style={{ margin: 0 }}>
+                                <label>Alamat</label>
+                                <textarea rows={2} value={farmProfile.farm_address}
+                                    onChange={e => setFarmProfile(p => ({ ...p, farm_address: e.target.value }))} />
+                            </div>
+                            
+                            <div className="grid-2" style={{ margin: 0 }}>
+                                <Input 
+                                    label="Telepon"
+                                    value={farmProfile.farm_phone}
+                                    onChange={e => setFarmProfile(p => ({ ...p, farm_phone: e.target.value }))} 
+                                />
+                                <Input 
+                                    label="Email" type="email"
+                                    value={farmProfile.farm_email}
+                                    onChange={e => setFarmProfile(p => ({ ...p, farm_email: e.target.value }))} 
+                                />
+                            </div>
+                            
+                            <Input 
+                                label="NPWP"
+                                value={farmProfile.farm_npwp}
+                                onChange={e => setFarmProfile(p => ({ ...p, farm_npwp: e.target.value }))} 
+                            />
+                            
+                            <Button 
+                                variant="primary" 
+                                style={{ marginTop: 8 }}
+                                onClick={saveProfile} 
+                                disabled={savingProfile}
+                                isLoading={savingProfile}
+                                leftIcon={profileSaved ? <Check size={16} /> : null}
+                            >
+                                {profileSaved ? 'Tersimpan!' : 'Simpan Perubahan'}
+                            </Button>
                         </div>
-                        <div className="form-group">
-                            <label>Email</label>
-                            <input type="email" value={farmProfile.farm_email}
-                                onChange={e => setFarmProfile(p => ({ ...p, farm_email: e.target.value }))} />
-                        </div>
-                    </div>
-                    <div className="form-group">
-                        <label>NPWP</label>
-                        <input type="text" value={farmProfile.farm_npwp}
-                            onChange={e => setFarmProfile(p => ({ ...p, farm_npwp: e.target.value }))} />
-                    </div>
-                    <button className="btn btn-primary" style={{ marginTop: 8 }}
-                        onClick={saveProfile} disabled={savingProfile}>
-                        {profileSaved ? <><Check size={16} /> Tersimpan!</> :
-                            savingProfile ? <><RefreshCw size={16} className="spin-icon" /> Menyimpan...</> :
-                                'Simpan Perubahan'}
-                    </button>
-                </div>
+                    </CardBody>
+                </Card>
 
                 {/* ===== MANAJEMEN PENGGUNA (Superuser Only) ===== */}
                 <div className="card">
@@ -988,14 +1003,22 @@ export default function Settings() {
                     <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
                         {isSuperuser ? (
                             <>
-                                <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
-                                    onClick={openBackupModal}>
-                                    <Database size={16} /> Backup Data
-                                </button>
-                                <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
-                                    onClick={openSecurityModal}>
-                                    <Shield size={16} /> Keamanan
-                                </button>
+                                <Button 
+                                    variant="secondary" 
+                                    style={{ flex: 1 }}
+                                    leftIcon={<Database size={16} />}
+                                    onClick={openBackupModal}
+                                >
+                                    Backup Data
+                                </Button>
+                                <Button 
+                                    variant="secondary" 
+                                    style={{ flex: 1 }}
+                                    leftIcon={<Shield size={16} />}
+                                    onClick={openSecurityModal}
+                                >
+                                    Keamanan
+                                </Button>
                             </>
                         ) : (
                             <div style={{
@@ -1090,21 +1113,17 @@ export default function Settings() {
             {/* ============================================================ */}
             {/* MODAL: BACKUP DATA                                            */}
             {/* ============================================================ */}
-            {activeModal === 'backup' && (
-                <div className="modal-overlay" onClick={() => backupStatus !== 'exporting' && backupStatus !== 'importing' && setActiveModal(null)}>
-                    <div className="modal settings-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 620 }}>
-                        <div className="modal-header">
-                            <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Database size={20} /> Backup & Restore Data
-                            </h3>
-                            {backupStatus !== 'exporting' && backupStatus !== 'importing' && (
-                                <button onClick={() => setActiveModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-400)' }}>
-                                    <X size={20} />
-                                </button>
-                            )}
-                        </div>
-                        <div className="modal-body">
-                            {/* Export Section */}
+            <Modal
+                isOpen={activeModal === 'backup'}
+                onClose={() => {
+                    if (backupStatus !== 'exporting' && backupStatus !== 'importing') setActiveModal(null);
+                }}
+                title="Backup & Restore Data"
+                icon={<Database size={20} />}
+                maxWidth={620}
+                closeOnOverlayClick={backupStatus !== 'exporting' && backupStatus !== 'importing'}
+            >
+                {/* Export Section */}
                             <div className="settings-section">
                                 <h4 style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                                     <Download size={16} /> Export Data
@@ -1247,27 +1266,19 @@ export default function Settings() {
                                     </div>
                                 </>
                             )}
-                        </div>
-                    </div>
-                </div>
-            )}
+                            )}
+            </Modal>
 
             {/* ============================================================ */}
             {/* MODAL: KEAMANAN                                               */}
             {/* ============================================================ */}
-            {activeModal === 'security' && (
-                <div className="modal-overlay" onClick={() => setActiveModal(null)}>
-                    <div className="modal settings-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 580 }}>
-                        <div className="modal-header">
-                            <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Shield size={20} /> Keamanan
-                            </h3>
-                            <button onClick={() => setActiveModal(null)}
-                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-400)' }}>
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
+            <Modal
+                isOpen={activeModal === 'security'}
+                onClose={() => setActiveModal(null)}
+                title="Keamanan"
+                icon={<Shield size={20} />}
+                maxWidth={580}
+            >
                             {/* Change Password */}
                             <div className="settings-section">
                                 <h4 style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -1405,30 +1416,19 @@ export default function Settings() {
                                     </div>
                                 </>
                             )}
-                        </div>
-                    </div>
-                </div>
-            )}
+            </Modal>
 
             {/* ============================================================ */}
             {/* MODAL: TAMBAH / EDIT PENGGUNA                                 */}
             {/* ============================================================ */}
-            {activeModal === 'user' && (
-                <div className="modal-overlay" onClick={() => !savingUser && setActiveModal(null)}>
-                    <div className="modal settings-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
-                        <div className="modal-header">
-                            <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                {editingUser ? <Edit2 size={20} /> : <Plus size={20} />}
-                                {editingUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}
-                            </h3>
-                            {!savingUser && (
-                                <button onClick={() => setActiveModal(null)}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-400)' }}>
-                                    <X size={20} />
-                                </button>
-                            )}
-                        </div>
-                        <div className="modal-body">
+            <Modal
+                isOpen={activeModal === 'user'}
+                onClose={() => { if (!savingUser) setActiveModal(null); }}
+                title={editingUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}
+                icon={editingUser ? <Edit2 size={20} /> : <Plus size={20} />}
+                maxWidth={520}
+                closeOnOverlayClick={!savingUser}
+            >
                             {/* Success message */}
                             {userSaveSuccess && (
                                 <div className="settings-alert success" style={{ marginBottom: 16 }}>
@@ -1540,10 +1540,7 @@ export default function Settings() {
                                     <><Plus size={16} /> Tambah Pengguna</>
                                 )}
                             </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            </Modal>
 
             {/* ============================================================ */}
             {/* MODAL: UBAH KREDENSIAL PENGGUNA (Superuser Only)              */}
