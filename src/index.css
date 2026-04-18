@@ -140,6 +140,23 @@ table {
   min-height: 100vh;
 }
 
+.sidebar-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 90;
+  backdrop-filter: blur(2px);
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .main-area {
   flex: 1;
   margin-left: var(--sidebar-width);
@@ -171,7 +188,7 @@ table {
   display: flex;
   flex-direction: column;
   z-index: 100;
-  transition: width var(--transition-base);
+  transition: width var(--transition-base), transform var(--transition-base);
   overflow: hidden;
 }
 
@@ -217,6 +234,23 @@ table {
   color: var(--sidebar-text);
   font-weight: 400;
   white-space: nowrap;
+}
+
+.sidebar-logo .sidebar-close-btn {
+  display: none;
+  background: transparent;
+  color: var(--sidebar-text);
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  margin-left: auto;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+}
+
+.sidebar-logo .sidebar-close-btn:hover {
+  color: white;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .sidebar-nav {
@@ -353,6 +387,22 @@ table {
   position: sticky;
   top: 0;
   z-index: 50;
+}
+
+.header-menu-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  color: var(--gray-600);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+}
+
+.header-menu-btn:hover {
+  background: var(--gray-100);
+  color: var(--gray-800);
 }
 
 .header-search {
@@ -1148,6 +1198,28 @@ table {
 
   .sidebar {
     transform: translateX(-100%);
+    box-shadow: none;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
+  }
+
+  .sidebar-logo .sidebar-close-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .header-menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .header-date {
+    display: none;
   }
 
   .main-content {
