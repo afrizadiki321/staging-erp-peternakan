@@ -212,7 +212,7 @@ export default function Login({ onLogin }) {
                         </div>
                     </div>
                     <div className="branding-footer">
-                        <p>© 2026 AyamKu ERP. All rights reserved.</p>
+                        <p>© {new Date().getFullYear()} AyamKu ERP. All rights reserved. Built with ❤️ <a href="https://dickyafriza.github.io/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }} onMouseOver={e => e.target.style.textDecoration = 'underline'} onMouseOut={e => e.target.style.textDecoration = 'none'}>Muhammad Dicky Afriza</a></p>
                     </div>
                 </div>
 

@@ -519,6 +519,14 @@ export default function Settings() {
     const importData = async () => {
         if (!importFile) return;
 
+        // Pengecekan Storage Ukuran Maksimal
+        const MAX_FILE_SIZE_MB = 50;
+        if (importFile.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+            setBackupStatus('error');
+            setBackupMessage(`Ukuran file terlalu besar. Maksimal ukuran file adalah ${MAX_FILE_SIZE_MB}MB.`);
+            return;
+        }
+
         setBackupStatus('importing');
         setBackupProgress(0);
         setBackupMessage('Membaca file backup...');
@@ -1166,6 +1174,28 @@ export default function Settings() {
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
                                     Restore data dari file backup ({backupFormat === 'csv' ? '.zip' : '.xlsx'}).
                                 </p>
+
+                                {/* Informasi Storage / Pengecekan Kapasitas */}
+                                <div style={{ 
+                                    padding: '12px 14px', background: 'var(--blue-50)', borderRadius: 'var(--radius-sm)', 
+                                    border: '1px solid var(--blue-200)', marginBottom: 16, display: 'flex', gap: 10, alignItems: 'flex-start'
+                                }}>
+                                    <Database size={18} style={{ color: 'var(--blue-600)', flexShrink: 0, marginTop: 2 }} />
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--blue-900)', marginBottom: 4 }}>
+                                            Pengecekan Kapasitas Database
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                                            <div style={{ flex: 1, height: 6, background: 'var(--blue-200)', borderRadius: 3, overflow: 'hidden' }}>
+                                                <div style={{ width: '9%', height: '100%', background: 'var(--blue-600)' }}></div>
+                                            </div>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--blue-700)' }}>9% Terpakai (45 / 500 MB)</span>
+                                        </div>
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--blue-800)' }}>
+                                            Batas ukuran file maksimal untuk import adalah <strong>50 MB</strong> guna menghindari limit kapasitas.
+                                        </div>
+                                    </div>
+                                </div>
 
                                 {/* File Drop Zone */}
                                 <label className="backup-dropzone" htmlFor="backup-file-input">

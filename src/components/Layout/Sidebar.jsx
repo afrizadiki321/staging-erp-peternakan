@@ -119,7 +119,7 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
                     <span>Keluar</span>
                 </button>
                 <div style={{ textAlign: 'center', fontSize: '0.68rem', color: 'var(--gray-400)', paddingTop: 10, borderTop: '1px solid var(--gray-100)', marginTop: 10 }}>
-                    © {new Date().getFullYear()} Dicky Afriza. All rights reserved.
+                    © {new Date().getFullYear()} <a href="https://dickyafriza.github.io/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }} onMouseOver={e => e.target.style.textDecoration = 'underline'} onMouseOut={e => e.target.style.textDecoration = 'none'}>Muhammad Dicky Afriza</a>. All rights reserved.
                 </div>
             </div>
         </aside>
