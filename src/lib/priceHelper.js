@@ -2,13 +2,14 @@
 import { supabase } from './supabaseClient';
 
 // Harga per KG (bukan per butir)
-export const DEFAULT_PRICES = { putih: 22000, krem: 20000, bs: 12000, fresh: 25000 };
+export const DEFAULT_PRICES = { putih: 22000, krem: 20000, bs: 12000, fresh: 25000, rusak: 5000 };
 
 export const TELUR_TYPES = [
-    { key: 'putih', label: 'Telur Putih', emoji: '⚪', color: '#e5e7eb', colorDark: '#6b7280' },
+    { key: 'putih', label: 'Telur Kantong', emoji: '⚪', color: '#e5e7eb', colorDark: '#6b7280' },
     { key: 'krem', label: 'Telur Krem', emoji: '🥚', color: '#fde68a', colorDark: '#d97706' },
     { key: 'bs', label: 'Telur BS', emoji: '🔴', color: '#fecaca', colorDark: '#ef4444' },
     { key: 'fresh', label: 'Telur Fresh', emoji: '🟢', color: '#bbf7d0', colorDark: '#16a34a' },
+    { key: 'rusak', label: 'Telur Rusak', emoji: '🟤', color: '#f5eacb', colorDark: '#8b5cf6' },
 ];
 
 export const BULAN_LIST = [
@@ -34,6 +35,7 @@ export async function loadDailyPricesAsync() {
             krem: DEFAULT_PRICES.krem,
             bs: DEFAULT_PRICES.bs,
             fresh: DEFAULT_PRICES.fresh,
+            rusak: DEFAULT_PRICES.rusak,
         });
         return { [`${TAHUN_DEFAULT}-01-01`]: { ...DEFAULT_PRICES } };
     }
@@ -45,6 +47,7 @@ export async function loadDailyPricesAsync() {
             krem: row.krem || 0,
             bs: row.bs || 0,
             fresh: row.fresh || 0,
+            rusak: row.rusak || 0,
         };
     });
     return prices;
@@ -58,6 +61,7 @@ export async function saveDailyPriceAsync(dateStr, priceObj) {
         krem: parseInt(priceObj.krem) || 0,
         bs: parseInt(priceObj.bs) || 0,
         fresh: parseInt(priceObj.fresh) || 0,
+        rusak: parseInt(priceObj.rusak) || 0,
     }, { onConflict: 'tanggal' });
 }
 
