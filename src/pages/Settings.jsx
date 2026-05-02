@@ -40,7 +40,7 @@ const TABLE_LABELS = {
     'kandang': 'Data Kandang',
     'produksi_harian': 'Produksi Harian (Telur & Pakan)',
     'kesehatan_ayam': 'Kesehatan Ayam (Vaksinasi & Obat)',
-    'finance_ransum': 'Keuangan Ransum/Pakan',
+    'finance_ransum': 'Keuangan Ransum Pakan',
     'finance_jual_beli': 'Keuangan Jual Beli Telur',
     'finance_settings': 'Pengaturan Keuangan (Saldo)',
     'pengeluaran': 'Pengeluaran Operasional',
