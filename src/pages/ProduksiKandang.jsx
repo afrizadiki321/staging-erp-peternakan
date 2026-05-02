@@ -176,8 +176,16 @@ export default function ProduksiKandang() {
                 };
             });
             setCurrentData(enriched);
+            setLastAyam(Math.max(0, runningAyam));
         } else {
             setCurrentData([]);
+            const kandangJumlah = parseInt(kandang?.jumlah_awal) || parseInt(kandang?.jumlah) || 0;
+            let priorAyam = kandangJumlah;
+            const priorRecords = (priorRes.data || []);
+            for (const r of priorRecords) {
+                priorAyam -= (r.mati || 0) + (r.afkir || 0);
+            }
+            setLastAyam(Math.max(0, priorAyam));
         }
         setLoading(false);
     }, [kandangList, activeKandang, bulan, tahun]);
@@ -412,10 +420,11 @@ export default function ProduksiKandang() {
 
     const handleTambahData = () => {
         let def = { ...emptyRow };
+        let nextDateStr = getTodayStr(); // fallback to today
+
         if (currentData.length > 0) {
             const lastRow = currentData[currentData.length - 1];
             
-            let nextDateStr = getTodayStr(); // fallback to today
             if (lastRow.tanggal) {
                  const [y, m, d] = lastRow.tanggal.split('T')[0].split('-').map(Number);
                  const nextDate = new Date(y, m - 1, d);
@@ -427,26 +436,34 @@ export default function ProduksiKandang() {
                  }
             }
 
-            let calculatedUmur = String(lastRow.umur) || '';
-            if (kandangUmurBaseline.tanggal && kandangUmurBaseline.umur) {
-                 const startObj = new Date(kandangUmurBaseline.tanggal.split('T')[0]);
-                 const currObj = new Date(nextDateStr.split('T')[0]);
-                 const diffDays = Math.floor((currObj - startObj) / (1000 * 60 * 60 * 24));
-                 const u = kandangUmurBaseline.umur + Math.floor(diffDays / 7);
-                 if (u > 0) calculatedUmur = String(u);
-            }
-
             def = {
                 tanggal: nextDateStr,
-                umur: calculatedUmur,
+                umur: '', // calculated below
                 mati: '', // Kosongkan agar bisa diisi kematian hari ini
                 afkir: '', // Kosongkan agar bisa diisi afkir hari ini
                 butir: String(lastRow.butir) || '',
                 kg: String(lastRow.kg || 0),
                 ransum: String(lastRow.ransum || 0),
             };
-            setLastAyam(lastRow.ayam || 0);  // simpan ayam terakhir untuk preview
+        } else {
+            // First row of the month, try to use first day of month if not today
+            const firstDayOfMonth = `${tahun}-${String(bulan + 1).padStart(2, '0')}-01`;
+            if (new Date(firstDayOfMonth) <= new Date()) {
+                nextDateStr = firstDayOfMonth;
+            }
+            def.tanggal = nextDateStr;
         }
+
+        let calculatedUmur = currentData.length > 0 ? (String(currentData[currentData.length - 1].umur) || '') : '';
+        if (kandangUmurBaseline.tanggal && kandangUmurBaseline.umur) {
+             const startObj = new Date(kandangUmurBaseline.tanggal.split('T')[0]);
+             const currObj = new Date(nextDateStr.split('T')[0]);
+             const diffDays = Math.floor((currObj - startObj) / (1000 * 60 * 60 * 24));
+             const u = kandangUmurBaseline.umur + Math.floor(diffDays / 7);
+             if (u > 0) calculatedUmur = String(u);
+        }
+        def.umur = calculatedUmur;
+
         setRowForm(def);
         setShowAddRow(true);
     };
