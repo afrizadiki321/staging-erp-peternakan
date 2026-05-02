@@ -55,31 +55,31 @@ export default function KeuanganTelur() {
 
     // ===== MONTHLY DATA (with daily prices, values in KG) =====
     const monthData = useMemo(() => {
-        const result = { putih: 0, krem: 0, bs: 0, fresh: 0, revenue: 0 };
-        const revenueByType = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+        const result = { kantong: 0, krem: 0, bs: 0, fresh: 0, revenue: 0 };
+        const revenueByType = { kantong: 0, krem: 0, bs: 0, fresh: 0 };
 
         kandangList.forEach(k => {
             const entries = (eggEntries[k.id] && eggEntries[k.id][bulan]) || [];
             entries.forEach(e => {
                 const p = getPriceForDate(dailyPrices, e.tanggal);
-                const putih = parseFloat(e.putih) || 0;
+                const kantong = parseFloat(e.kantong) || 0;
                 const krem = parseFloat(e.krem) || 0;
                 const bs = parseFloat(e.bs) || 0;
                 const fresh = parseFloat(e.fresh) || 0;
 
-                result.putih += putih;
+                result.kantong += kantong;
                 result.krem += krem;
                 result.bs += bs;
                 result.fresh += fresh;
 
-                revenueByType.putih += putih * p.putih;
+                revenueByType.kantong += kantong * p.kantong;
                 revenueByType.krem += krem * p.krem;
                 revenueByType.bs += bs * p.bs;
                 revenueByType.fresh += fresh * p.fresh;
             });
         });
 
-        result.revenue = revenueByType.putih + revenueByType.krem + revenueByType.bs + revenueByType.fresh;
+        result.revenue = revenueByType.kantong + revenueByType.krem + revenueByType.bs + revenueByType.fresh;
         result.revenueByType = revenueByType;
         return result;
     }, [eggEntries, bulan, kandangList, dailyPrices]);
@@ -102,38 +102,38 @@ export default function KeuanganTelur() {
     // ===== YEARLY DATA =====
     const yearlyData = useMemo(() => {
         return Array.from({ length: 12 }, (_, m) => {
-            const mData = { putih: 0, krem: 0, bs: 0, fresh: 0 };
-            const revByType = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+            const mData = { kantong: 0, krem: 0, bs: 0, fresh: 0 };
+            const revByType = { kantong: 0, krem: 0, bs: 0, fresh: 0 };
 
             kandangList.forEach(k => {
                 const entries = (eggEntries[k.id] && eggEntries[k.id][m]) || [];
                 entries.forEach(e => {
                     const p = getPriceForDate(dailyPrices, e.tanggal);
-                    const putih = parseFloat(e.putih) || 0;
+                    const kantong = parseFloat(e.kantong) || 0;
                     const krem = parseFloat(e.krem) || 0;
                     const bs = parseFloat(e.bs) || 0;
                     const fresh = parseFloat(e.fresh) || 0;
 
-                    mData.putih += putih;
+                    mData.kantong += kantong;
                     mData.krem += krem;
                     mData.bs += bs;
                     mData.fresh += fresh;
 
-                    revByType.putih += putih * p.putih;
+                    revByType.kantong += kantong * p.kantong;
                     revByType.krem += krem * p.krem;
                     revByType.bs += bs * p.bs;
                     revByType.fresh += fresh * p.fresh;
                 });
             });
 
-            const totalKg = mData.putih + mData.krem + mData.bs + mData.fresh;
-            const pendapatan = revByType.putih + revByType.krem + revByType.bs + revByType.fresh;
+            const totalKg = mData.kantong + mData.krem + mData.bs + mData.fresh;
+            const pendapatan = revByType.kantong + revByType.krem + revByType.bs + revByType.fresh;
 
             return {
                 bulan: BULAN_SHORT[m],
                 totalKg,
                 pendapatan,
-                putih: revByType.putih,
+                kantong: revByType.kantong,
                 krem: revByType.krem,
                 bs: revByType.bs,
                 fresh: revByType.fresh,
@@ -147,18 +147,18 @@ export default function KeuanganTelur() {
     const perKandangRevenue = useMemo(() => {
         return kandangList.map(k => {
             const entries = (eggEntries[k.id] && eggEntries[k.id][bulan]) || [];
-            const d = { putih: 0, krem: 0, bs: 0, fresh: 0 };
+            const d = { kantong: 0, krem: 0, bs: 0, fresh: 0 };
             let revenue = 0;
 
             entries.forEach(e => {
-                d.putih += parseFloat(e.putih) || 0;
+                d.kantong += parseFloat(e.kantong) || 0;
                 d.krem += parseFloat(e.krem) || 0;
                 d.bs += parseFloat(e.bs) || 0;
                 d.fresh += parseFloat(e.fresh) || 0;
                 revenue += calculateEntryRevenue(e, dailyPrices);
             });
 
-            return { ...k, ...d, revenue, totalKg: d.putih + d.krem + d.bs + d.fresh };
+            return { ...k, ...d, revenue, totalKg: d.kantong + d.krem + d.bs + d.fresh };
         }).sort((a, b) => b.revenue - a.revenue);
     }, [eggEntries, bulan, kandangList, dailyPrices]);
 
@@ -179,11 +179,11 @@ export default function KeuanganTelur() {
         return { totalButir, totalKg, totalMati };
     }, [produksiData, bulan, kandangList]);
 
-    const totalEggsKg = monthData.putih + monthData.krem + monthData.bs + monthData.fresh;
+    const totalEggsKg = monthData.kantong + monthData.krem + monthData.bs + monthData.fresh;
 
     // Pie data
     const pieData = [
-        { name: 'Putih', value: monthData.revenueByType?.putih || 0 },
+        { name: 'Kantong', value: monthData.revenueByType?.kantong || 0 },
         { name: 'Krem', value: monthData.revenueByType?.krem || 0 },
         { name: 'BS', value: monthData.revenueByType?.bs || 0 },
         { name: 'Fresh', value: monthData.revenueByType?.fresh || 0 },
@@ -400,7 +400,7 @@ export default function KeuanganTelur() {
                             <YAxis fontSize={12} tickFormatter={(v) => `${(v / 1000000).toFixed(0)}jt`} />
                             <Tooltip formatter={(v) => formatCurrency(v)} />
                             <Legend />
-                            <Bar dataKey="putih" stackId="a" fill="#6b7280" name="Putih" radius={[0, 0, 0, 0]} />
+                            <Bar dataKey="kantong" stackId="a" fill="#6b7280" name="Kantong" radius={[0, 0, 0, 0]} />
                             <Bar dataKey="krem" stackId="a" fill="#d97706" name="Krem" />
                             <Bar dataKey="bs" stackId="a" fill="#ef4444" name="BS" />
                             <Bar dataKey="fresh" stackId="a" fill="#16a34a" name="Fresh" radius={[4, 4, 0, 0]} />
@@ -418,7 +418,7 @@ export default function KeuanganTelur() {
                 <table className="data-table">
                     <thead>
                         <tr>
-                            <th>Rank</th><th>Kandang</th><th>Putih (kg)</th><th>Krem (kg)</th>
+                            <th>Rank</th><th>Kandang</th><th>Kantong (kg)</th><th>Krem (kg)</th>
                             <th>BS (kg)</th><th>Fresh (kg)</th><th>Total KG</th><th>Pendapatan</th><th>% Kontribusi</th>
                         </tr>
                     </thead>
@@ -427,7 +427,7 @@ export default function KeuanganTelur() {
                             <tr key={k.id}>
                                 <td><span className={`keuangan-rank ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span></td>
                                 <td style={{ fontWeight: 600 }}>{k.nama}</td>
-                                <td>{formatKg(k.putih)}</td>
+                                <td>{formatKg(k.kantong)}</td>
                                 <td>{formatKg(k.krem)}</td>
                                 <td>{formatKg(k.bs)}</td>
                                 <td>{formatKg(k.fresh)}</td>

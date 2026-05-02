@@ -561,7 +561,7 @@ export default function Sales() {
                                                     <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
                                                         <select value={item.kategori_telur} onChange={e => updateItemRow(idx, 'kategori_telur', e.target.value)}>
                                                             <option value="">-- Kategori --</option>
-                                                            <option value="Putih">Putih</option>
+                                                            <option value="Kantong">Kantong</option>
                                                             <option value="Krem">Krem</option>
                                                             <option value="BS">BS</option>
                                                             <option value="Fresh">Fresh</option>

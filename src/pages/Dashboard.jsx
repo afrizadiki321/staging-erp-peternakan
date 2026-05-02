@@ -118,11 +118,11 @@ export default function Dashboard() {
     const stockTelur = useMemo(() => {
         // Total IN from produksi (all time)
         const totalIn = produksiData.reduce((a, p) => {
-            const kgPutih = parseFloat(p.kg_putih) || 0;
+            const kgKantong = parseFloat(p.kg_kantong) || 0;
             const kgKrem = parseFloat(p.kg_krem) || 0;
             const kgBs = parseFloat(p.kg_bs) || 0;
             const kgFresh = parseFloat(p.kg_fresh) || 0;
-            return a + kgPutih + kgKrem + kgBs + kgFresh;
+            return a + kgKantong + kgKrem + kgBs + kgFresh;
         }, 0);
 
         // Total OUT from sales (Lunas/Dikirim)

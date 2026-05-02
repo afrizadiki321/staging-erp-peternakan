@@ -140,12 +140,12 @@ export default function ProduksiKandang() {
                 const umurAuto = getUmurAuto(row.tanggal);
                 const umur = umurAuto > 0 ? umurAuto : (row.umur || 0);
                 const butir = row.butir || 0;
-                const kg_putih = parseFloat(row.kg_putih) || 0;
+                const kg_kantong = parseFloat(row.kg_kantong) || 0;
                 const kg_krem = parseFloat(row.kg_krem) || 0;
                 const kg_bs = parseFloat(row.kg_bs) || 0;
                 const kg_fresh = parseFloat(row.kg_fresh) || 0;
                 const kg_rusak = parseFloat(row.kg_rusak) || 0;
-                const total_produksi = kg_putih + kg_krem + kg_bs + kg_fresh;
+                const total_produksi = kg_kantong + kg_krem + kg_bs + kg_fresh;
                 const kg = total_produksi + kg_rusak || parseFloat(row.kg) || 0;
                 const ransum = parseFloat(row.pakan) || 0;
                 const hd = ayam > 0 ? parseFloat(((butir / ayam) * 100).toFixed(2)) : 0;
@@ -170,7 +170,7 @@ export default function ProduksiKandang() {
                     afkir,
                     ayam,
                     butir,
-                    kg, total_produksi, kg_putih, kg_krem, kg_bs, kg_fresh, kg_rusak,
+                    kg, total_produksi, kg_kantong, kg_krem, kg_bs, kg_fresh, kg_rusak,
                     ransum,
                     hd, kg1000, gButir, fcr
                 };
@@ -233,7 +233,7 @@ export default function ProduksiKandang() {
             tanggal,
             butir: parseInt(rowForm.butir) || 0,
             kg: newKg,
-            kg_putih: 0,
+            kg_kantong: 0,
             kg_krem: 0,
             kg_bs: 0,
             kg_fresh: newKg,
@@ -400,7 +400,7 @@ export default function ProduksiKandang() {
     // Summary stats
     const totalButir = currentData.reduce((s, r) => s + (parseInt(r.butir) || 0), 0);
     const totalKg = currentData.reduce((s, r) => s + (parseFloat(r.kg) || 0), 0);
-    const totalKgPutih = currentData.reduce((s, r) => s + (parseFloat(r.kg_putih) || 0), 0);
+    const totalKgKantong = currentData.reduce((s, r) => s + (parseFloat(r.kg_kantong) || 0), 0);
     const totalKgKrem = currentData.reduce((s, r) => s + (parseFloat(r.kg_krem) || 0), 0);
     const totalKgBs = currentData.reduce((s, r) => s + (parseFloat(r.kg_bs) || 0), 0);
     const totalKgFresh = currentData.reduce((s, r) => s + (parseFloat(r.kg_fresh) || 0), 0);

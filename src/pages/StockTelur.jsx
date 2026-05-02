@@ -19,7 +19,7 @@ const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Se
 
 
 const TELUR_CATEGORIES = [
-    { key: 'putih', label: 'Kantong', emoji: '⚪', color: '#6b7280', bgColor: '#f3f4f6' },
+    { key: 'kantong', label: 'Kantong', emoji: '⚪', color: '#6b7280', bgColor: '#f3f4f6' },
     { key: 'krem', label: 'Krem', emoji: '🥚', color: '#d97706', bgColor: '#fffbeb' },
     { key: 'bs', label: 'BS', emoji: '🔴', color: '#ef4444', bgColor: '#fef2f2' },
     { key: 'fresh', label: 'Fresh', emoji: '🟢', color: '#16a34a', bgColor: '#f0fdf4' },
@@ -59,7 +59,7 @@ export default function StockTelur() {
         try {
             setLoading(true);
             const [prodRes, salesRes, salesItemsRes, jbRes, kandangRes] = await Promise.all([
-                supabase.from('produksi_harian').select('tanggal, kg, kg_putih, kg_krem, kg_bs, kg_fresh, kg_rusak, kandang_id').order('tanggal'),
+                supabase.from('produksi_harian').select('tanggal, kg, kg_kantong, kg_krem, kg_bs, kg_fresh, kg_rusak, kandang_id').order('tanggal'),
                 supabase.from('sales_orders').select('id, tanggal, total, status, pelanggan').order('tanggal'),
                 supabase.from('sales_items').select('sales_order_id, nama_item, jumlah, satuan, harga_satuan, subtotal, kandang_id, kategori_telur'),
                 supabase.from('finance_jual_beli').select('tanggal, jumlah, jenis, nama, h_jual').order('tanggal'),
@@ -80,8 +80,8 @@ export default function StockTelur() {
     useEffect(() => { fetchData(); }, [fetchData]);
 
     // ===== CALCULATE STOCK =====
-    // Stock IN = from produksi_harian (kg_putih, kg_krem, kg_bs, kg_fresh) 
-    // AND from egg_entries (putih, krem, bs, fresh)
+    // Stock IN = from produksi_harian (kg_kantong, kg_krem, kg_bs, kg_fresh) 
+    // AND from egg_entries (kantong, krem, bs, fresh)
     // Stock OUT = from sales (completed orders with telur items) and jual_beli data
 
     // Monthly IN from produksi
@@ -93,8 +93,8 @@ export default function StockTelur() {
             const m = d.getMonth();
             const y = d.getFullYear();
             if (y !== tahun) return;
-            if (!result[m]) result[m] = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
-            result[m].putih += parseFloat(r.kg_putih) || 0;
+            if (!result[m]) result[m] = { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
+            result[m].kantong += parseFloat(r.kg_kantong) || 0;
             result[m].krem += parseFloat(r.kg_krem) || 0;
             result[m].bs += parseFloat(r.kg_bs) || 0;
             result[m].fresh += parseFloat(r.kg_fresh) || 0;
@@ -102,7 +102,7 @@ export default function StockTelur() {
         });
         // Calc totals
         Object.keys(result).forEach(m => {
-            result[m].total_produksi = result[m].putih + result[m].krem + result[m].bs + result[m].fresh;
+            result[m].total_produksi = result[m].kantong + result[m].krem + result[m].bs + result[m].fresh;
             result[m].total = result[m].total_produksi + result[m].rusak;
         });
         return result;
@@ -145,12 +145,12 @@ export default function StockTelur() {
 
     // Cumulative stock (all months up to and including current month)
     const cumulativeStock = useMemo(() => {
-        let totalIn = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
+        let totalIn = { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
         let totalOut = 0;
         for (let m = 0; m <= bulan; m++) {
             const inData = monthlyStockIn[m];
             if (inData) {
-                totalIn.putih += inData.putih;
+                totalIn.kantong += inData.kantong;
                 totalIn.krem += inData.krem;
                 totalIn.bs += inData.bs;
                 totalIn.fresh += inData.fresh;
@@ -171,7 +171,7 @@ export default function StockTelur() {
     }, [monthlyStockIn, monthlyStockOut, bulan]);
 
     // Current month data
-    const currentMonthIn = monthlyStockIn[bulan] || { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
+    const currentMonthIn = monthlyStockIn[bulan] || { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 };
     const currentMonthOut = monthlyStockOut[bulan] || { total_kg: 0, total_rp: 0, count: 0 };
 
     // Daily stock movement for current month
@@ -182,8 +182,8 @@ export default function StockTelur() {
             const d = new Date(r.tanggal + 'T00:00:00');
             if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const dateStr = r.tanggal;
-            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
-            map[dateStr].masuk.putih += parseFloat(r.kg_putih) || 0;
+            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
+            map[dateStr].masuk.kantong += parseFloat(r.kg_kantong) || 0;
             map[dateStr].masuk.krem += parseFloat(r.kg_krem) || 0;
             map[dateStr].masuk.bs += parseFloat(r.kg_bs) || 0;
             map[dateStr].masuk.fresh += parseFloat(r.kg_fresh) || 0;
@@ -195,7 +195,7 @@ export default function StockTelur() {
             const d = new Date(s.tanggal + 'T00:00:00');
             if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const dateStr = s.tanggal;
-            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
+            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             const items = salesItems.filter(i => i.sales_order_id === s.id);
             let kgOut = 0;
             items.forEach(item => {
@@ -210,7 +210,7 @@ export default function StockTelur() {
             const d = new Date(j.tanggal + 'T00:00:00');
             if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const dateStr = j.tanggal;
-            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
+            if (!map[dateStr]) map[dateStr] = { tanggal: dateStr, masuk: { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }, keluar: { total_kg: 0, total_rp: 0, details: [] } };
             const kg = parseFloat(j.jumlah) || 0;
             map[dateStr].keluar.total_kg += kg;
             map[dateStr].keluar.total_rp += kg * (parseFloat(j.h_jual) || 0);
@@ -218,7 +218,7 @@ export default function StockTelur() {
         });
         // Calculate totals for masuk
         Object.values(map).forEach(d => {
-            d.masuk.total_produksi = d.masuk.putih + d.masuk.krem + d.masuk.bs + d.masuk.fresh;
+            d.masuk.total_produksi = d.masuk.kantong + d.masuk.krem + d.masuk.bs + d.masuk.fresh;
             d.masuk.total = d.masuk.total_produksi + d.masuk.rusak;
         });
         return Object.values(map).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
@@ -257,7 +257,7 @@ export default function StockTelur() {
     // Stock per kandang
     const stockPerKandang = useMemo(() => {
         const map = {};
-        kandangList.forEach(k => { map[k.id] = { ...k, putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }; });
+        kandangList.forEach(k => { map[k.id] = { ...k, kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total_produksi: 0, total: 0 }; });
         
         // Stock IN from Produksi
         produksiData.forEach(r => {
@@ -265,7 +265,7 @@ export default function StockTelur() {
             if (d.getMonth() !== bulan || d.getFullYear() !== tahun) return;
             const kid = r.kandang_id;
             if (map[kid]) {
-                map[kid].putih += parseFloat(r.kg_putih) || 0;
+                map[kid].kantong += parseFloat(r.kg_kantong) || 0;
                 map[kid].krem += parseFloat(r.kg_krem) || 0;
                 map[kid].bs += parseFloat(r.kg_bs) || 0;
                 map[kid].fresh += parseFloat(r.kg_fresh) || 0;
@@ -287,23 +287,23 @@ export default function StockTelur() {
                 if (map[kid]) {
                     const deduction = parseFloat(item.jumlah) || 0;
                     const cat = (item.kategori_telur || '').toLowerCase();
-                    if (cat === 'putih') map[kid].putih -= deduction;
+                    if (cat === 'kantong') map[kid].kantong -= deduction;
                     else if (cat === 'krem') map[kid].krem -= deduction;
                     else if (cat === 'bs') map[kid].bs -= deduction;
                     else if (cat === 'fresh') map[kid].fresh -= deduction;
                     // fallback if somehow category is absent but kandang is present
-                    else map[kid].putih -= deduction; 
+                    else map[kid].kantong -= deduction; 
                 }
             }
         });
 
         Object.values(map).forEach(k => { 
-            k.putih = Math.max(0, k.putih);
+            k.kantong = Math.max(0, k.kantong);
             k.krem = Math.max(0, k.krem);
             k.bs = Math.max(0, k.bs);
             k.fresh = Math.max(0, k.fresh);
             k.rusak = Math.max(0, k.rusak);
-            k.total_produksi = k.putih + k.krem + k.bs + k.fresh;
+            k.total_produksi = k.kantong + k.krem + k.bs + k.fresh;
             k.total = k.total_produksi + k.rusak; 
         });
         return Object.values(map).sort((a, b) => b.total - a.total);

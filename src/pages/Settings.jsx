@@ -13,15 +13,48 @@ import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 
-// All Supabase tables to backup
+// All Supabase tables to backup — grouped by feature
 const BACKUP_TABLES = [
-    'flocks', 'kandang', 'produksi_harian', 'egg_entries', 'harga_telur',
-    'finance_ransum', 'finance_jual_beli', 'finance_pengeluaran_lain', 'finance_settings',
+    // Manajemen Ternak & Kandang
+    'kandang',
+    // Produksi Harian & Telur
+    'produksi_harian',
+    // Kesehatan Ayam
+    'kesehatan_ayam',
+    // Keuangan
+    'finance_ransum', 'finance_jual_beli', 'finance_settings',
+    // Pengeluaran Operasional
+    'pengeluaran',
+    // Inventaris
     'inventory_items', 'inventory_transactions',
+    // Pembelian
     'purchase_orders', 'purchase_items',
+    // Penjualan & Afkir
     'sales_orders', 'sales_items',
+    // Sistem & Pengguna
     'app_settings', 'backup_logs', 'security_logs', 'users'
 ];
+
+// Human-readable labels for backup tables (Indonesian)
+const TABLE_LABELS = {
+    'kandang': 'Data Kandang',
+    'produksi_harian': 'Produksi Harian (Telur & Pakan)',
+    'kesehatan_ayam': 'Kesehatan Ayam (Vaksinasi & Obat)',
+    'finance_ransum': 'Keuangan Ransum/Pakan',
+    'finance_jual_beli': 'Keuangan Jual Beli Telur',
+    'finance_settings': 'Pengaturan Keuangan (Saldo)',
+    'pengeluaran': 'Pengeluaran Operasional',
+    'inventory_items': 'Inventaris Barang',
+    'inventory_transactions': 'Transaksi Inventaris',
+    'purchase_orders': 'Order Pembelian',
+    'purchase_items': 'Item Pembelian',
+    'sales_orders': 'Order Penjualan',
+    'sales_items': 'Item Penjualan',
+    'app_settings': 'Pengaturan Aplikasi',
+    'backup_logs': 'Log Backup',
+    'security_logs': 'Log Keamanan',
+    'users': 'Data Pengguna'
+};
 
 const AVAILABLE_ROLES = [
     'Administrator', 'Operator', 'Kasir', 'Petugas Kandang',
@@ -63,6 +96,7 @@ export default function Settings() {
     const [backupLogs, setBackupLogs] = useState([]);
     const [importFile, setImportFile] = useState(null);
     const [backupFormat, setBackupFormat] = useState('csv');
+    const [importMode, setImportMode] = useState('merge'); // 'merge' or 'replace'
 
     // Security state
     const [securitySettings, setSecuritySettings] = useState({
@@ -434,7 +468,7 @@ export default function Settings() {
 
             for (let i = 0; i < BACKUP_TABLES.length; i++) {
                 const table = BACKUP_TABLES[i];
-                setBackupMessage(`Mengambil data ${table}...`);
+                setBackupMessage(`Mengambil data ${TABLE_LABELS[table] || table}...`);
                 setBackupProgress(Math.round(((i + 1) / BACKUP_TABLES.length) * 90));
 
                 try {
@@ -472,7 +506,8 @@ export default function Settings() {
                 for (const table of BACKUP_TABLES) {
                     if (allData[table] && allData[table].length > 0) {
                         const ws = XLSX.utils.json_to_sheet(allData[table]);
-                        XLSX.utils.book_append_sheet(wb, ws, table.substring(0, 31));
+                        const sheetName = (TABLE_LABELS[table] || table).substring(0, 31);
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName);
                     }
                 }
                 const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -551,7 +586,11 @@ export default function Settings() {
                 const arrayBuffer = await importFile.arrayBuffer();
                 const wb = XLSX.read(arrayBuffer, {type: 'array'});
                 for (const sheetName of wb.SheetNames) {
-                    const table = BACKUP_TABLES.find(t => t.substring(0, 31) === sheetName);
+                    // Match by old format (table name) or new format (label)
+                    const table = BACKUP_TABLES.find(t => 
+                        t.substring(0, 31) === sheetName || 
+                        (TABLE_LABELS[t] || '').substring(0, 31) === sheetName
+                    );
                     if (table) {
                         const ws = wb.Sheets[sheetName];
                         backupDataTables[table] = XLSX.utils.sheet_to_json(ws);
@@ -568,12 +607,13 @@ export default function Settings() {
 
             let totalRecords = 0;
             let importedTables = 0;
+            let skippedRecordsTotal = 0;
 
             for (let i = 0; i < tables.length; i++) {
                 const table = tables[i];
                 const rows = backupDataTables[table];
 
-                setBackupMessage(`Mengimpor ${table} (${rows.length} data)...`);
+                setBackupMessage(`Mengimpor ${TABLE_LABELS[table] || table} (${rows.length} data)...`);
                 setBackupProgress(Math.round(((i + 1) / tables.length) * 90));
 
                 if (rows.length > 0 && supabase) {
@@ -583,21 +623,63 @@ export default function Settings() {
                             return rest;
                         });
 
-                        await supabase.from(table).delete().neq('id', 0);
-                        
-                        for (let j = 0; j < cleanRows.length; j += 100) {
-                            const batch = cleanRows.slice(j, j + 100);
-                            await supabase.from(table).insert(batch);
+                        if (importMode === 'replace') {
+                            await supabase.from(table).delete().neq('id', 0);
+                            for (let j = 0; j < cleanRows.length; j += 100) {
+                                const batch = cleanRows.slice(j, j + 100);
+                                await supabase.from(table).insert(batch);
+                            }
+                            totalRecords += cleanRows.length;
+                            importedTables++;
+                        } else {
+                            // MERGE MODE (Deduplication)
+                            const { data: existingData } = await supabase.from(table).select('*');
+                            const existingSet = new Set();
+                            
+                            // Normalisasi object untuk membuat string hash unik
+                            const normalizeRow = (row) => {
+                                const { id, created_at, updated_at, ...rest } = row;
+                                return JSON.stringify(Object.keys(rest).sort().reduce((acc, key) => {
+                                    const val = rest[key];
+                                    acc[key] = (val === null || val === undefined) ? '' : String(val).trim();
+                                    return acc;
+                                }, {}));
+                            };
+
+                            if (existingData) {
+                                existingData.forEach(row => existingSet.add(normalizeRow(row)));
+                            }
+
+                            const newRows = [];
+                            let skippedCount = 0;
+                            for (const row of cleanRows) {
+                                const rowHash = normalizeRow(row);
+                                if (!existingSet.has(rowHash)) {
+                                    newRows.push(row);
+                                    existingSet.add(rowHash); // Tambah ke set agar jika ada duplikat di file, tidak masuk 2 kali
+                                } else {
+                                    skippedCount++;
+                                }
+                            }
+
+                            if (newRows.length > 0) {
+                                for (let j = 0; j < newRows.length; j += 100) {
+                                    const batch = newRows.slice(j, j + 100);
+                                    await supabase.from(table).insert(batch);
+                                }
+                                totalRecords += newRows.length;
+                                importedTables++;
+                            }
+                            skippedRecordsTotal += skippedCount;
                         }
 
-                        totalRecords += rows.length;
-                        importedTables++;
                     } catch (err) {
                         console.warn(`Skipped table ${table}:`, err.message);
                     }
                 }
             }
 
+            const importModeLabel = importMode === 'replace' ? 'REPLACE' : 'MERGE';
             if (supabase) {
                 await supabase.from('backup_logs').insert({
                     tipe: 'import',
@@ -605,17 +687,17 @@ export default function Settings() {
                     total_records: totalRecords,
                     tabel_count: importedTables,
                     status: 'success',
-                    keterangan: `Import ${backupFormat.toUpperCase()} - ${importedTables} tabel, ${totalRecords} records`
+                    keterangan: `Import ${backupFormat.toUpperCase()} [${importModeLabel}] - ${importedTables} tabel, ${totalRecords} records${skippedRecordsTotal > 0 ? ` (${skippedRecordsTotal} skipped)` : ''}`
                 });
                 await supabase.from('security_logs').insert({
                     action: 'import_data',
-                    detail: `Imported ${totalRecords} records into ${importedTables} tables from ${backupFormat.toUpperCase()}`
+                    detail: `Imported ${totalRecords} records into ${importedTables} tables from ${backupFormat.toUpperCase()} (Mode: ${importModeLabel})`
                 });
             }
 
             setBackupProgress(100);
             setBackupStatus('success');
-            setBackupMessage(`Berhasil import ${totalRecords} data ke ${importedTables} tabel!`);
+            setBackupMessage(`Berhasil import ${totalRecords} data baru ke ${importedTables} tabel! ${skippedRecordsTotal > 0 ? `(${skippedRecordsTotal} data ganda diabaikan)` : ''}`);
             setImportFile(null);
             loadBackupLogs();
 
@@ -1194,6 +1276,27 @@ export default function Settings() {
                                         <div style={{ fontSize: '0.75rem', color: 'var(--blue-800)' }}>
                                             Batas ukuran file maksimal untuk import adalah <strong>50 MB</strong> guna menghindari limit kapasitas.
                                         </div>
+                                    </div>
+                                </div>
+
+                                {/* Opsi Metode Import */}
+                                <div style={{ marginBottom: 16 }}>
+                                    <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 8 }}>Metode Import:</label>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', background: importMode === 'merge' ? 'var(--primary-50)' : 'transparent', padding: '10px 12px', borderRadius: 8, border: `1px solid ${importMode === 'merge' ? 'var(--primary-500)' : 'var(--gray-200)'}` }}>
+                                            <input type="radio" name="importMode" value="merge" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} style={{ marginTop: 2 }} />
+                                            <div>
+                                                <div style={{ fontWeight: 600, fontSize: '0.9rem', color: importMode === 'merge' ? 'var(--primary-800)' : 'inherit' }}>Gabungkan Data (Merge) <span className="badge badge-green" style={{ fontSize: '0.65rem', padding: '2px 6px', marginLeft: 4 }}>Rekomendasi</span></div>
+                                                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Otomatis menambahkan data baru tanpa menghapus data saat ini. Data ganda (duplikat) akan diabaikan.</div>
+                                            </div>
+                                        </label>
+                                        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', background: importMode === 'replace' ? '#fef2f2' : 'transparent', padding: '10px 12px', borderRadius: 8, border: `1px solid ${importMode === 'replace' ? 'var(--red-400)' : 'var(--gray-200)'}` }}>
+                                            <input type="radio" name="importMode" value="replace" checked={importMode === 'replace'} onChange={() => setImportMode('replace')} style={{ marginTop: 2 }} />
+                                            <div>
+                                                <div style={{ fontWeight: 600, fontSize: '0.9rem', color: importMode === 'replace' ? 'var(--red-700)' : 'inherit' }}>Timpa Semua (Replace)</div>
+                                                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}><strong>PERINGATAN:</strong> Semua data lama di sistem akan dihapus dan diganti sepenuhnya dengan data dari file backup.</div>
+                                            </div>
+                                        </label>
                                     </div>
                                 </div>
 

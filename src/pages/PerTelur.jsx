@@ -37,11 +37,11 @@ export default function PerTelur() {
     // Add entry modal
     const [showAddEntry, setShowAddEntry] = useState(false);
     const [showEditEntry, setShowEditEntry] = useState(null);
-    const emptyEntry = { tanggal: getTodayStr(), putih: '', krem: '', bs: '', rusak: '', freshAwal: 0 };
+    const emptyEntry = { tanggal: getTodayStr(), kantong: '', krem: '', bs: '', rusak: '', freshAwal: 0 };
     const [entryForm, setEntryForm] = useState({ ...emptyEntry });
 
     // ===== LOAD DATA FROM SUPABASE =====
-    // Now reads from produksi_harian (kg_putih, kg_krem, kg_bs, kg_fresh) as single source of truth
+    // Now reads from produksi_harian (kg_kantong, kg_krem, kg_bs, kg_fresh) as single source of truth
     const loadAllData = useCallback(async () => {
         setLoading(true);
         const [kandangs, prices] = await Promise.all([
@@ -65,7 +65,7 @@ export default function PerTelur() {
                     entries[kId][m].push({
                         id: row.id,
                         tanggal: row.tanggal,
-                        putih: parseFloat(row.kg_putih) || 0,
+                        kantong: parseFloat(row.kg_kantong) || 0,
                         krem: parseFloat(row.kg_krem) || 0,
                         bs: parseFloat(row.kg_bs) || 0,
                         fresh: parseFloat(row.kg_fresh) || 0,
@@ -102,7 +102,7 @@ export default function PerTelur() {
     // ===== SAVE FUNCTIONS =====
     const handleSavePrice = async () => {
         const priceObj = {
-            putih: parseInt(priceForm.putih) || 0,
+            kantong: parseInt(priceForm.kantong) || 0,
             krem: parseInt(priceForm.krem) || 0,
             bs: parseInt(priceForm.bs) || 0,
             fresh: parseInt(priceForm.fresh) || 0,
@@ -142,14 +142,14 @@ export default function PerTelur() {
     const fetchFreshAwal = async (tanggal, kandangId) => {
         if (!supabase || !kandangId || !tanggal) return 0;
         const { data } = await supabase.from('produksi_harian')
-            .select('kg_fresh, kg_putih, kg_krem, kg_bs, kg_rusak')
+            .select('kg_fresh, kg_kantong, kg_krem, kg_bs, kg_rusak')
             .eq('kandang_id', kandangId)
             .eq('tanggal', tanggal)
             .maybeSingle();
         if (data) {
             // kg_fresh mungkin sudah dikurangi jika PerTelur pernah diinput
-            // freshAwal = kg_fresh (sisa) + kg_putih + kg_krem + kg_bs (yang sudah terkategorisasi)
-            const freshawal = (parseFloat(data.kg_fresh) || 0) + (parseFloat(data.kg_putih) || 0) + (parseFloat(data.kg_krem) || 0) + (parseFloat(data.kg_bs) || 0) + (parseFloat(data.kg_rusak) || 0);
+            // freshAwal = kg_fresh (sisa) + kg_kantong + kg_krem + kg_bs (yang sudah terkategorisasi)
+            const freshawal = (parseFloat(data.kg_fresh) || 0) + (parseFloat(data.kg_kantong) || 0) + (parseFloat(data.kg_krem) || 0) + (parseFloat(data.kg_bs) || 0) + (parseFloat(data.kg_rusak) || 0);
             return freshawal;
         }
         return 0;
@@ -176,7 +176,7 @@ export default function PerTelur() {
 
     const addEntry = async () => {
         if (!currentKandang || !supabase) return;
-        const putih = parseFloat(entryForm.putih) || 0;
+        const kantong = parseFloat(entryForm.kantong) || 0;
         const krem = parseFloat(entryForm.krem) || 0;
         const bs = parseFloat(entryForm.bs) || 0;
         const rusak = parseFloat(entryForm.rusak) || 0;
@@ -190,25 +190,25 @@ export default function PerTelur() {
 
         // kg_fresh awal dari ProduksiKandang (stok fresh sebelum dikategorikan)
         // Utamakan entryForm.freshAwal yang sudah dihitung benar oleh fetchFreshAwal
-        // (freshAwal = kg_fresh_sisa + putih + krem + bs — rekonstruksi nilai awal)
+        // (freshAwal = kg_fresh_sisa + kantong + krem + bs — rekonstruksi nilai awal)
         const kgFreshAwal = parseFloat(entryForm.freshAwal) || parseFloat(existing?.kg_fresh) || 0;
         
-        // Sisa fresh = fresh_awal - (putih + krem + bs) yang sudah dikategorikan
-        const freshSisa = Math.max(0, kgFreshAwal - putih - krem - bs - rusak);
-        const totalKg = putih + krem + bs + freshSisa + rusak;
+        // Sisa fresh = fresh_awal - (kantong + krem + bs) yang sudah dikategorikan
+        const freshSisa = Math.max(0, kgFreshAwal - kantong - krem - bs - rusak);
+        const totalKg = kantong + krem + bs + freshSisa + rusak;
 
         let result;
         if (existing) {
             // Update existing row — fresh dikurangi otomatis oleh kategorisasi
             result = await supabase.from('produksi_harian').update({
-                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg: totalKg
+                kg_kantong: kantong, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg: totalKg
             }).eq('id', existing.id).select();
         } else {
             // Insert new row (tidak ada record ProduksiKandang sebelumnya)
             result = await supabase.from('produksi_harian').insert({
                 kandang_id: currentKandang.id,
                 tanggal: entryForm.tanggal,
-                kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg_rusak: 0, kg: totalKg,
+                kg_kantong: kantong, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg_rusak: 0, kg: totalKg,
                 butir: 0, pakan: 0, mati: 0, afkir: 0
             }).select();
         }
@@ -218,7 +218,7 @@ export default function PerTelur() {
             const newEntry = {
                 id: data[0].id,
                 tanggal: data[0].tanggal,
-                putih: parseFloat(data[0].kg_putih) || 0,
+                kantong: parseFloat(data[0].kg_kantong) || 0,
                 krem: parseFloat(data[0].kg_krem) || 0,
                 bs: parseFloat(data[0].kg_bs) || 0,
                 fresh: parseFloat(data[0].kg_fresh) || 0,
@@ -249,7 +249,7 @@ export default function PerTelur() {
     const updateEntry = async () => {
         if (!currentKandang || showEditEntry === null || !supabase) return;
         const entry = currentEntries[showEditEntry];
-        const putih = parseFloat(entryForm.putih) || 0;
+        const kantong = parseFloat(entryForm.kantong) || 0;
         const krem = parseFloat(entryForm.krem) || 0;
         const bs = parseFloat(entryForm.bs) || 0;
         const rusak = parseFloat(entryForm.rusak) || 0;
@@ -257,12 +257,12 @@ export default function PerTelur() {
         // kg_fresh awal tersimpan di entryForm.freshAwal (diisi saat startEdit)
         const kgFreshAwal = parseFloat(entryForm.freshAwal) || entry.freshAwal || 0;
         // Hitung ulang sisa fresh
-        const freshSisa = Math.max(0, kgFreshAwal - putih - krem - bs - rusak);
-        const totalKg = putih + krem + bs + freshSisa + rusak;
+        const freshSisa = Math.max(0, kgFreshAwal - kantong - krem - bs - rusak);
+        const totalKg = kantong + krem + bs + freshSisa + rusak;
 
         const { error } = await supabase.from('produksi_harian').update({
             tanggal: entryForm.tanggal,
-            kg_putih: putih, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg_rusak: rusak, kg: totalKg
+            kg_kantong: kantong, kg_krem: krem, kg_bs: bs, kg_fresh: freshSisa, kg_rusak: rusak, kg: totalKg
         }).eq('id', entry.id);
 
         if (!error) {
@@ -272,7 +272,7 @@ export default function PerTelur() {
                 entries[showEditEntry] = {
                     ...entries[showEditEntry],
                     tanggal: entryForm.tanggal,
-                    putih,
+                    kantong,
                     krem,
                     bs,
                     fresh: freshSisa,
@@ -305,17 +305,17 @@ export default function PerTelur() {
     const startEdit = async (idx) => {
         const entry = currentEntries[idx];
         // Ambil kg_fresh awal dari record produksi_harian untuk kalkulasi sisa fresh
-        // freshAwal = fresh_sisa + putih + krem + bs (rekonstruksi dari data yang ada)
+        // freshAwal = fresh_sisa + kantong + krem + bs (rekonstruksi dari data yang ada)
         // atau, jika tersimpan di entry.freshAwal, gunakan itu
         let freshAwal = entry.freshAwal || 0;
         if (!freshAwal && supabase) {
-            // Coba reconstruction: freshAwal = kg_fresh_saat_ini + putih + krem + bs
+            // Coba reconstruction: freshAwal = kg_fresh_saat_ini + kantong + krem + bs
             // Karena kg_fresh sudah dikurangi, kita perlu rekonstruksi
-            freshAwal = (entry.fresh || 0) + (entry.putih || 0) + (entry.krem || 0) + (entry.bs || 0) + (entry.rusak || 0);
+            freshAwal = (entry.fresh || 0) + (entry.kantong || 0) + (entry.krem || 0) + (entry.bs || 0) + (entry.rusak || 0);
         }
         setEntryForm({
             tanggal: entry.tanggal,
-            putih: String(entry.putih || 0),
+            kantong: String(entry.kantong || 0),
             krem: String(entry.krem || 0),
             bs: String(entry.bs || 0),
             rusak: String(entry.rusak || 0),
@@ -352,32 +352,32 @@ export default function PerTelur() {
 
     // ===== COMPUTED TOTALS (in KG) =====
     const kandangTotals = useMemo(() => {
-        const t = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total: 0 };
+        const t = { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total: 0 };
         if (!currentEntries) return t;
         currentEntries.forEach(e => {
-            t.putih += parseFloat(e.putih) || 0;
+            t.kantong += parseFloat(e.kantong) || 0;
             t.krem += parseFloat(e.krem) || 0;
             t.bs += parseFloat(e.bs) || 0;
             t.fresh += parseFloat(e.fresh) || 0;
             t.rusak += parseFloat(e.rusak) || 0;
         });
-        t.total = t.putih + t.krem + t.bs + t.fresh + t.rusak;
+        t.total = t.kantong + t.krem + t.bs + t.fresh + t.rusak;
         return t;
     }, [currentEntries]);
 
     const allKandangTotals = useMemo(() => {
-        const t = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total: 0 };
+        const t = { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0, total: 0 };
         kandangList.forEach(k => {
             const entries = eggEntries[k.id]?.[bulan] || [];
             entries.forEach(e => {
-                t.putih += parseFloat(e.putih) || 0;
+                t.kantong += parseFloat(e.kantong) || 0;
                 t.krem += parseFloat(e.krem) || 0;
                 t.bs += parseFloat(e.bs) || 0;
                 t.fresh += parseFloat(e.fresh) || 0;
             t.rusak += parseFloat(e.rusak) || 0;
             });
         });
-        t.total = t.putih + t.krem + t.bs + t.fresh + t.rusak;
+        t.total = t.kantong + t.krem + t.bs + t.fresh + t.rusak;
         return t;
     }, [kandangList, eggEntries, bulan]);
 
@@ -398,22 +398,22 @@ export default function PerTelur() {
         return getPriceForDate(dailyPrices, entryForm.tanggal || getTodayStr());
     }, [dailyPrices, entryForm.tanggal]);
 
-    // Sisa fresh = freshAwal - (putih + krem + bs) yang dikategorikan
+    // Sisa fresh = freshAwal - (kantong + krem + bs) yang dikategorikan
     const modalFreshSisa = useMemo(() => {
-        const putih = parseFloat(entryForm.putih) || 0;
+        const kantong = parseFloat(entryForm.kantong) || 0;
         const krem = parseFloat(entryForm.krem) || 0;
         const bs = parseFloat(entryForm.bs) || 0;
         const rusak = parseFloat(entryForm.rusak) || 0;
         const freshAwal = parseFloat(entryForm.freshAwal) || 0;
-        return Math.max(0, freshAwal - putih - krem - bs - rusak);
+        return Math.max(0, freshAwal - kantong - krem - bs - rusak);
     }, [entryForm]);
 
     const modalTotalKg = useMemo(() => {
-        return (parseFloat(entryForm.putih) || 0) + (parseFloat(entryForm.krem) || 0) + (parseFloat(entryForm.bs) || 0) + (parseFloat(entryForm.rusak) || 0) + modalFreshSisa;
+        return (parseFloat(entryForm.kantong) || 0) + (parseFloat(entryForm.krem) || 0) + (parseFloat(entryForm.bs) || 0) + (parseFloat(entryForm.rusak) || 0) + modalFreshSisa;
     }, [entryForm, modalFreshSisa]);
 
     const entryFormRevenue = useMemo(() => {
-        return ((parseFloat(entryForm.putih) || 0) * entryFormPrice.putih) +
+        return ((parseFloat(entryForm.kantong) || 0) * entryFormPrice.kantong) +
             ((parseFloat(entryForm.krem) || 0) * entryFormPrice.krem) +
             ((parseFloat(entryForm.bs) || 0) * entryFormPrice.bs) +
             ((parseFloat(entryForm.rusak) || 0) * entryFormPrice.rusak) +
@@ -486,7 +486,7 @@ export default function PerTelur() {
                                                 <div key={p.date} className="price-history-row">
                                                     <div className="price-history-date">{formatDateDisplay(p.date)}</div>
                                                     <div className="price-history-values">
-                                                        <span title="Putih/kg">⚪{formatNumber(p.putih)}</span>
+                                                        <span title="Kantong/kg">⚪{formatNumber(p.kantong)}</span>
                                                         <span title="Krem/kg">🥚{formatNumber(p.krem)}</span>
                                                         <span title="BS/kg">🔴{formatNumber(p.bs)}</span>
                                                         <span title="Fresh/kg">🟢{formatNumber(p.fresh)}</span>
@@ -576,7 +576,7 @@ export default function PerTelur() {
             {currentKandang && (
                 <div className="stats-grid pertelur-stats-grid">
                     <div className="stat-card green"><div className="stat-icon green"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Stock Dapat Dijual</div><div className="stat-value">{formatKg(kandangTotals.total)} kg</div></div></div>
-                    <div className="stat-card gray"><div className="stat-icon gray"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Kantong</div><div className="stat-value">{formatKg(kandangTotals.putih)} kg</div></div></div>
+                    <div className="stat-card gray"><div className="stat-icon gray"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Kantong</div><div className="stat-value">{formatKg(kandangTotals.kantong)} kg</div></div></div>
                     <div className="stat-card amber"><div className="stat-icon amber"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Krem</div><div className="stat-value">{formatKg(kandangTotals.krem)} kg</div></div></div>
                     <div className="stat-card red"><div className="stat-icon red"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">BS</div><div className="stat-value">{formatKg(kandangTotals.bs)} kg</div></div></div>
                     <div className="stat-card blue"><div className="stat-icon blue"><Egg size={20} /></div><div className="stat-content"><div className="stat-label">Fresh</div><div className="stat-value">{formatKg(kandangTotals.fresh)} kg</div></div></div>
@@ -612,7 +612,7 @@ export default function PerTelur() {
                                 <tr><td colSpan="10" style={{ textAlign: 'center', padding: 40, color: 'var(--gray-400)' }}>Belum ada data telur untuk bulan ini. Klik "Tambah Data" untuk memulai.</td></tr>
                             ) : (
                                 sortedEntries.map((entry, idx) => {
-                                    const rowTotal = (parseFloat(entry.putih) || 0) + (parseFloat(entry.krem) || 0) + (parseFloat(entry.bs) || 0) + (parseFloat(entry.fresh) || 0) + (parseFloat(entry.rusak) || 0);
+                                    const rowTotal = (parseFloat(entry.kantong) || 0) + (parseFloat(entry.krem) || 0) + (parseFloat(entry.bs) || 0) + (parseFloat(entry.fresh) || 0) + (parseFloat(entry.rusak) || 0);
                                     const rowPrice = getPriceForDate(dailyPrices, entry.tanggal);
                                     const rowRevenue = calculateEntryRevenue(entry, dailyPrices);
                                     const originalIdx = currentEntries.findIndex(e => e.id === entry.id);
@@ -620,7 +620,7 @@ export default function PerTelur() {
                                         <tr key={entry.id}>
                                             <td>{idx + 1}</td>
                                             <td style={{ fontWeight: 500 }}>{formatDateDisplay(entry.tanggal)}</td>
-                                            <td style={{ background: '#fafafa', fontWeight: 500 }}>{formatKg(entry.putih)}</td>
+                                            <td style={{ background: '#fafafa', fontWeight: 500 }}>{formatKg(entry.kantong)}</td>
                                             <td style={{ background: '#fffef5', fontWeight: 500 }}>{formatKg(entry.krem)}</td>
                                             <td style={{ background: '#fef2f2', fontWeight: 500 }}>{formatKg(entry.bs)}</td>
                                             <td style={{ background: '#f5fff8', fontWeight: 500 }}>{formatKg(entry.fresh)}</td>
@@ -642,7 +642,7 @@ export default function PerTelur() {
                             <tfoot>
                                 <tr style={{ background: 'var(--gray-50)', fontWeight: 700 }}>
                                     <td colSpan="2" style={{ textAlign: 'right', paddingRight: 16 }}>TOTAL</td>
-                                    <td style={{ background: '#f0f0f0' }}>{formatKg(kandangTotals.putih)}</td>
+                                    <td style={{ background: '#f0f0f0' }}>{formatKg(kandangTotals.kantong)}</td>
                                     <td style={{ background: '#fef9e0' }}>{formatKg(kandangTotals.krem)}</td>
                                     <td style={{ background: '#fce8e8' }}>{formatKg(kandangTotals.bs)}</td>
                                     <td style={{ background: '#e8fce8' }}>{formatKg(kandangTotals.fresh)}</td>
@@ -669,20 +669,20 @@ export default function PerTelur() {
                         <tbody>
                             {kandangList.map((k, idx) => {
                                 const entries = (eggEntries[k.id] && eggEntries[k.id][bulan]) || [];
-                                const kt = { putih: 0, krem: 0, bs: 0, fresh: 0, rusak: 0 };
+                                const kt = { kantong: 0, krem: 0, bs: 0, fresh: 0, rusak: 0 };
                                 entries.forEach(e => { 
-                                    kt.putih += parseFloat(e.putih) || 0; 
+                                    kt.kantong += parseFloat(e.kantong) || 0; 
                                     kt.krem += parseFloat(e.krem) || 0; 
                                     kt.bs += parseFloat(e.bs) || 0; 
                                     kt.fresh += parseFloat(e.fresh) || 0; 
                                     kt.rusak += parseFloat(e.rusak) || 0; 
                                 });
-                                const kTotal = kt.putih + kt.krem + kt.bs + kt.fresh + kt.rusak;
+                                const kTotal = kt.kantong + kt.krem + kt.bs + kt.fresh + kt.rusak;
                                 const kRev = entries.reduce((sum, e) => sum + calculateEntryRevenue(e, dailyPrices), 0);
                                 return (
                                     <tr key={k.id} style={{ cursor: 'pointer', background: activeKandang === idx ? 'var(--primary-50)' : undefined }} onClick={() => setActiveKandang(idx)}>
                                         <td>{idx + 1}</td><td style={{ fontWeight: 600 }}>{k.nama}</td>
-                                        <td style={{ background: '#fafafa', fontWeight: 500 }}>{formatKg(kt.putih)}</td>
+                                        <td style={{ background: '#fafafa', fontWeight: 500 }}>{formatKg(kt.kantong)}</td>
                                         <td style={{ background: '#fffef5', fontWeight: 500 }}>{formatKg(kt.krem)}</td>
                                         <td style={{ background: '#fff8f8', fontWeight: 500 }}>{formatKg(kt.bs)}</td>
                                         <td style={{ background: '#f5fff8', fontWeight: 500 }}>{formatKg(kt.fresh)}</td>
@@ -696,7 +696,7 @@ export default function PerTelur() {
                         <tfoot>
                             <tr style={{ background: 'var(--gray-50)', fontWeight: 700 }}>
                                 <td colSpan="2" style={{ textAlign: 'right', paddingRight: 16 }}>TOTAL</td>
-                                <td style={{ background: '#f0f0f0' }}>{formatKg(allKandangTotals.putih)}</td>
+                                <td style={{ background: '#f0f0f0' }}>{formatKg(allKandangTotals.kantong)}</td>
                                 <td style={{ background: '#fef9e0' }}>{formatKg(allKandangTotals.krem)}</td>
                                 <td style={{ background: '#fce8e8' }}>{formatKg(allKandangTotals.bs)}</td>
                                 <td style={{ background: '#e8fce8' }}>{formatKg(allKandangTotals.fresh)}</td>
@@ -756,7 +756,7 @@ export default function PerTelur() {
                             <div style={{ marginTop: 8, padding: '10px 14px', background: '#fffbeb', borderRadius: 'var(--radius-sm)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--gray-600)' }}>💰 Harga/KG berlaku ({formatDateDisplay(entryForm.tanggal)}):</span>
                                 <div style={{ display: 'flex', gap: 10, fontSize: '0.78rem', fontWeight: 600 }}>
-                                    <span>⚪ {formatCurrency(entryFormPrice.putih)}/kg</span>
+                                    <span>⚪ {formatCurrency(entryFormPrice.kantong)}/kg</span>
                                     <span>🥚 {formatCurrency(entryFormPrice.krem)}/kg</span>
                                     <span>🔴 {formatCurrency(entryFormPrice.bs)}/kg</span>
                                     <span>🟤 {formatCurrency(entryFormPrice.rusak)}/kg</span>
@@ -814,13 +814,13 @@ export default function PerTelur() {
                                     <Scale size={14} /> Input Kategori Telur (KG)
                                 </span>
                                 <div style={{ fontSize: '0.75rem', color: 'var(--gray-400)', marginTop: 2 }}>
-                                    Fresh sisa akan dihitung otomatis = Fresh awal − (Putih + Krem + BS)
+                                    Fresh sisa akan dihitung otomatis = Fresh awal − (Kantong + Krem + BS)
                                 </div>
                             </div>
                             <div className="grid-2">
                                 <div className="form-group">
                                     <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#6b7280' }}></span>Telur Kantong (kg)</label>
-                                    <input name="putih" value={entryForm.putih} onChange={handleFormChange} type="number" min="0" step="0.1" placeholder="0.0" />
+                                    <input name="kantong" value={entryForm.kantong} onChange={handleFormChange} type="number" min="0" step="0.1" placeholder="0.0" />
                                 </div>
                                 <div className="form-group">
                                     <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: '#d97706' }}></span>Telur Krem (kg)</label>
