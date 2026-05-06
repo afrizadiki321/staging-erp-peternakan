@@ -2,10 +2,10 @@
 import { supabase } from './supabaseClient';
 
 // Harga per KG (bukan per butir)
-export const DEFAULT_PRICES = { putih: 22000, krem: 20000, bs: 12000, fresh: 25000, rusak: 5000 };
+export const DEFAULT_PRICES = { kantong: 22000, krem: 20000, bs: 12000, fresh: 25000, rusak: 5000 };
 
 export const TELUR_TYPES = [
-    { key: 'putih', label: 'Telur Kantong', emoji: '⚪', color: '#e5e7eb', colorDark: '#6b7280' },
+    { key: 'kantong', label: 'Telur Kantong', emoji: '⚪', color: '#e5e7eb', colorDark: '#6b7280' },
     { key: 'krem', label: 'Telur Krem', emoji: '🥚', color: '#fde68a', colorDark: '#d97706' },
     { key: 'bs', label: 'Telur BS', emoji: '🔴', color: '#fecaca', colorDark: '#ef4444' },
     { key: 'fresh', label: 'Telur Fresh', emoji: '🟢', color: '#bbf7d0', colorDark: '#16a34a' },
@@ -31,7 +31,7 @@ export async function loadDailyPricesAsync() {
         // Seed default price
         await supabase.from('harga_telur').insert({
             tanggal: `${TAHUN_DEFAULT}-01-01`,
-            putih: DEFAULT_PRICES.putih,
+            putih: DEFAULT_PRICES.kantong,
             krem: DEFAULT_PRICES.krem,
             bs: DEFAULT_PRICES.bs,
             fresh: DEFAULT_PRICES.fresh,
@@ -43,7 +43,7 @@ export async function loadDailyPricesAsync() {
     const prices = {};
     data.forEach(row => {
         prices[row.tanggal] = {
-            putih: row.putih || 0,
+            kantong: row.putih || 0,
             krem: row.krem || 0,
             bs: row.bs || 0,
             fresh: row.fresh || 0,
@@ -57,7 +57,7 @@ export async function saveDailyPriceAsync(dateStr, priceObj) {
     if (!supabase) return;
     await supabase.from('harga_telur').upsert({
         tanggal: dateStr,
-        putih: parseInt(priceObj.putih) || 0,
+        putih: parseInt(priceObj.kantong) || 0,
         krem: parseInt(priceObj.krem) || 0,
         bs: parseInt(priceObj.bs) || 0,
         fresh: parseInt(priceObj.fresh) || 0,
@@ -127,7 +127,7 @@ export async function loadEggEntriesAsync(kandangList) {
         entries[kId][m].push({
             id: row.id,
             tanggal: row.tanggal,
-            putih: parseFloat(row.kg_putih) || 0,
+            kantong: parseFloat(row.kg_kantong) || parseFloat(row.kg_putih) || 0,
             krem: parseFloat(row.kg_krem) || 0,
             bs: parseFloat(row.kg_bs) || 0,
             fresh: parseFloat(row.kg_fresh) || 0,
@@ -154,7 +154,7 @@ export async function loadProduksiDataAsync(kandangList) {
             id: row.id,
             butir: row.butir || 0,
             kg: parseFloat(row.kg) || 0,
-            kg_putih: parseFloat(row.kg_putih) || 0,
+            kg_kantong: parseFloat(row.kg_kantong) || parseFloat(row.kg_putih) || 0,
             kg_krem: parseFloat(row.kg_krem) || 0,
             kg_bs: parseFloat(row.kg_bs) || 0,
             kg_fresh: parseFloat(row.kg_fresh) || 0,
@@ -183,13 +183,9 @@ export function formatDateDisplay(dateStr) {
     return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 }
 
-/**
- * Calculate revenue for an egg entry using daily prices.
- * Entry values are in KG, prices are in Rp/KG.
- */
 export function calculateEntryRevenue(entry, dailyPrices) {
     const p = getPriceForDate(dailyPrices, entry.tanggal);
-    return ((parseFloat(entry.putih) || 0) * p.putih) +
+    return ((parseFloat(entry.kantong) || 0) * p.kantong) +
         ((parseFloat(entry.krem) || 0) * p.krem) +
         ((parseFloat(entry.bs) || 0) * p.bs) +
         ((parseFloat(entry.fresh) || 0) * p.fresh);
